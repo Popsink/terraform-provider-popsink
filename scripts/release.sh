@@ -94,6 +94,10 @@ cmd_keygen() {
     read -r email
   fi
   [ -n "${email}" ] || die "an email is required (or set RELEASE_KEY_EMAIL)"
+  [[ "${email}" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[A-Za-z]{2,}$ ]] \
+    || die "'${email}' is not a complete email address (e.g. name@example.com)"
+  confirm "Create the key for '${name} <${email}>'? The UID cannot be changed once the key is on the registry." \
+    || die "aborted"
 
   local outdir="release-key-$(date +%Y%m%d)"
   [ ! -e "${outdir}" ] || die "${outdir} already exists; move it away first"

@@ -39,7 +39,10 @@ func TestAccConnectorResource(t *testing.T) {
 				// The API redacts credentials and normalizes json_configuration
 				// on read, so the imported value can't match the config verbatim.
 				// Computed lifecycle attributes are also not part of import.
-				ImportStateVerifyIgnore: []string{"json_configuration", "desired_state", "state_timeout"},
+				// items_count is a server-side counter that moves on its own
+				// after create (the data-plane counts the connector's
+				// datamodels asynchronously).
+				ImportStateVerifyIgnore: []string{"json_configuration", "desired_state", "state_timeout", "items_count"},
 			},
 		},
 	})

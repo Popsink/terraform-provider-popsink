@@ -46,6 +46,7 @@ are **skipped** unless you provide it:
 |---------|-----------|
 | `POPSINK_TEST_USER_ID` | `TestAccTeamMemberResource` (a user to add to a team) |
 | `POPSINK_TEST_DATAMODEL_ID` + `POPSINK_TEST_TARGET_CONNECTOR_ID` | `TestAccSubscriptionResource` |
+| `POPSINK_TEST_ENV_CREATE` (any value) | `TestAccEnvResource`. Off in CI: an organization API key gets no role on an environment it creates, so it can neither read nor delete it, and the test would leave one behind per run |
 
 When a call to the API fails, the error names the request and carries the
 response body verbatim (`API request POST /api/teams/ failed with status 422:

@@ -9,7 +9,14 @@ import (
 
 // TestAccEnvResource covers create + import for an environment with a plaintext
 // broker configuration.
+//
+// It only runs when POPSINK_TEST_ENV_CREATE is set: with an organization API
+// key, the data-plane lets the key create an environment but gives it no role
+// on it, so the key can neither read nor delete what it created, and every run
+// would leave an environment behind that the sweeper cannot see. Run it with
+// credentials that keep access to the environments they create.
 func TestAccEnvResource(t *testing.T) {
+	requireEnv(t, "POPSINK_TEST_ENV_CREATE")
 	name := accName("env")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },

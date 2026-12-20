@@ -51,7 +51,8 @@ jobs:
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: latest
+          # Pinned so a new linter release cannot break CI unannounced; bump on purpose.
+          version: v2.16.0
           args: --timeout=5m
 
   # Verify go.mod is tidy

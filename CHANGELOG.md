@@ -52,6 +52,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `json_configuration` on `popsink_connector` is marked sensitive so credentials
   are redacted from plan output and logs.
 
+### Fixed
+
+- Changing `desired_state` on an existing `popsink_connector` no longer fails
+  with "Provider produced inconsistent result after apply": `status` and
+  `items_count` are now unknown in the plan of an update.
+
 ### Deprecated
 
 - `json_configuration` on `popsink_connector`: use `configuration` and

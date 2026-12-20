@@ -28,7 +28,9 @@ func exampleConnector(t *testing.T, name, connectorName string) string {
 	if err != nil {
 		t.Fatalf("reading the examples: %v", err)
 	}
-	block := regexp.MustCompile(`(?s)resource "popsink_connector" "` + name + `" \{.*?\n\}\n`).FindString(string(raw))
+	// Git may check the file out with CRLF line endings (Windows runners).
+	examples := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	block := regexp.MustCompile(`(?s)resource "popsink_connector" "` + name + `" \{.*?\n\}\n`).FindString(examples)
 	if block == "" {
 		t.Fatalf("examples/connectors.tf has no popsink_connector.%s", name)
 	}

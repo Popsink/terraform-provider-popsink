@@ -318,3 +318,54 @@ func mustBigFloat(t *testing.T, s string) *big.Float {
 	}
 	return f
 }
+
+// TestConnectorModifyPlanStatusUnknownOnUpdate locks in the fix for the
+// acceptance run where starting an existing connector failed with "Provider
+// produced inconsistent result after apply": status was planned as "paused"
+// and came back "error".
+func TestConnectorModifyPlanStatusUnknownOnUpdate(t *testing.T) {
+	ctx := context.Background()
+	stateValue := func(desired, status string) tftypes.Value {
+		plan := connectorPlan(t, "IBMI_SOURCE", ibmiConfiguration(), nil) //nolint:contextcheck // test helper, builds its own schema
+		var m connectorResourceModel
+		if d := plan.Get(ctx, &m); d.HasError() {
+			t.Fatal(d)
+		}
+		m.ID = types.StringValue("c1")
+		m.ItemsCount = types.Int64Value(0)
+		m.Status = types.StringValue(status)
+		m.DesiredState = types.StringValue(desired)
+		m.StateTimeout = types.StringValue("5m")
+		if d := plan.Set(ctx, &m); d.HasError() {
+			t.Fatal(d)
+		}
+		return plan.Raw
+	}
+	s := connectorSchema(t).Schema
+	run := func(prior, planned tftypes.Value) connectorResourceModel {
+		resp := resource.ModifyPlanResponse{Plan: tfsdk.Plan{Schema: s, Raw: planned}}
+		NewConnectorResource().(*connectorResource).ModifyPlan(ctx, resource.ModifyPlanRequest{
+			State: tfsdk.State{Schema: s, Raw: prior},
+			Plan:  tfsdk.Plan{Schema: s, Raw: planned},
+		}, &resp)
+		if resp.Diagnostics.HasError() {
+			t.Fatal(resp.Diagnostics)
+		}
+		var m connectorResourceModel
+		if d := resp.Plan.Get(ctx, &m); d.HasError() {
+			t.Fatal(d)
+		}
+		return m
+	}
+
+	prior := stateValue(connectorStateStopped, connectorStatusPaused)
+	started := run(prior, stateValue(connectorStateRunning, connectorStatusPaused))
+	if !started.Status.IsUnknown() || !started.ItemsCount.IsUnknown() {
+		t.Errorf("expected status and items_count unknown on update, got %s / %s", started.Status, started.ItemsCount)
+	}
+
+	unchanged := run(prior, prior)
+	if unchanged.Status.ValueString() != connectorStatusPaused {
+		t.Errorf("expected status kept when nothing changes, got %s", unchanged.Status)
+	}
+}

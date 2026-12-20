@@ -28,6 +28,7 @@ var (
 
 	_ resource.ResourceWithConfigValidators = &connectorResource{}
 	_ resource.ResourceWithValidateConfig   = &connectorResource{}
+	_ resource.ResourceWithModifyPlan       = &connectorResource{}
 )
 
 // connectorTypes lists every connector type accepted by the Popsink data-plane.
@@ -249,6 +250,19 @@ func (r *connectorResource) ConfigValidators(ctx context.Context) []resource.Con
 			path.MatchRoot(attrJSONConfiguration),
 		),
 	}
+}
+
+// ModifyPlan marks status and items_count unknown when the connector is
+// updated. Both are read back from the data-plane after the update, and a
+// start or stop moves status (paused to live or error), so planning the prior
+// value, as UseStateForUnknown does, makes Terraform refuse the apply's result
+// as inconsistent. On create and when nothing changes the plan is left alone.
+func (r *connectorResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() || req.Plan.Raw.Equal(req.State.Raw) {
+		return
+	}
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("status"), types.StringUnknown())...)
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("items_count"), types.Int64Unknown())...)
 }
 
 func (r *connectorResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {

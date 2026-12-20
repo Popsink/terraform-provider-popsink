@@ -244,6 +244,7 @@ func (p *popsinkProvider) DataSources(ctx context.Context) []func() datasource.D
 		NewEnvDataSource,
 		NewTeamDataSource,
 		NewConnectorDataSource,
+		NewDatamodelDataSource,
 		NewPipelineDataSource,
 	}
 }

@@ -18,13 +18,15 @@ Terraform state and leaves the datamodel untouched.
 ## Example Usage
 
 ```hcl
-# The datamodel is created by the data-plane once its source connector exists.
-data "popsink_connector" "orders_source" {
-  name = "orders-source"
+# The data-plane creates the datamodel with its source connector.
+data "popsink_datamodel" "orders" {
+  source_connector_id = popsink_connector.ibmi_source.id
+  schema              = "MYLIB"
+  table               = "ORDERS"
 }
 
 resource "popsink_datamodel" "orders" {
-  datamodel_id  = "b1e6f0c2-1111-2222-3333-444455556666"
+  datamodel_id  = data.popsink_datamodel.orders.id
   desired_state = "running"
 }
 ```

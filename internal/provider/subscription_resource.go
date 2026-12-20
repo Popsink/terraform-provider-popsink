@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -24,9 +25,10 @@ const (
 )
 
 var (
-	_ resource.Resource                = &subscriptionResource{}
-	_ resource.ResourceWithConfigure   = &subscriptionResource{}
-	_ resource.ResourceWithImportState = &subscriptionResource{}
+	_ resource.Resource                   = &subscriptionResource{}
+	_ resource.ResourceWithConfigure      = &subscriptionResource{}
+	_ resource.ResourceWithImportState    = &subscriptionResource{}
+	_ resource.ResourceWithValidateConfig = &subscriptionResource{}
 )
 
 // NewSubscriptionResource creates a new subscription resource.
@@ -39,20 +41,22 @@ type subscriptionResource struct {
 }
 
 type subscriptionResourceModel struct {
-	ID                 types.String `tfsdk:"id"`
-	Name               types.String `tfsdk:"name"`
-	DatamodelID        types.String `tfsdk:"datamodel_id"`
-	TargetConnectorID  types.String `tfsdk:"target_connector_id"`
-	SmtConfig          types.String `tfsdk:"smt_config"`
-	ConsumerID         types.String `tfsdk:"consumer_id"`
-	ErrorTableEnabled  types.Bool   `tfsdk:"error_table_enabled"`
-	ErrorTableName     types.String `tfsdk:"error_table_name"`
-	ErrorTableTargetID types.String `tfsdk:"error_table_target_id"`
-	TargetTableName    types.String `tfsdk:"target_table_name"`
-	Backfill           types.Bool   `tfsdk:"backfill"`
-	DesiredState       types.String `tfsdk:"desired_state"`
-	Status             types.String `tfsdk:"status"`
-	ConfigHash         types.String `tfsdk:"config_hash"`
+	ID                 types.String        `tfsdk:"id"`
+	Name               types.String        `tfsdk:"name"`
+	DatamodelID        types.String        `tfsdk:"datamodel_id"`
+	TargetConnectorID  types.String        `tfsdk:"target_connector_id"`
+	Mapper             []mapperColumnModel `tfsdk:"mapper"`
+	SmtConfig          types.String        `tfsdk:"smt_config"`
+	Iceberg            *icebergModel       `tfsdk:"iceberg"`
+	ConsumerID         types.String        `tfsdk:"consumer_id"`
+	ErrorTableEnabled  types.Bool          `tfsdk:"error_table_enabled"`
+	ErrorTableName     types.String        `tfsdk:"error_table_name"`
+	ErrorTableTargetID types.String        `tfsdk:"error_table_target_id"`
+	TargetTableName    types.String        `tfsdk:"target_table_name"`
+	Backfill           types.Bool          `tfsdk:"backfill"`
+	DesiredState       types.String        `tfsdk:"desired_state"`
+	Status             types.String        `tfsdk:"status"`
+	ConfigHash         types.String        `tfsdk:"config_hash"`
 }
 
 func (r *subscriptionResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -61,9 +65,10 @@ func (r *subscriptionResource) Metadata(ctx context.Context, req resource.Metada
 
 func (r *subscriptionResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages a Popsink subscription. A subscription maps a datamodel to a target " +
-			"connector (optionally through SMT transformations) and is managed independently of the " +
-			"pipeline composite.",
+		Description: "Manages a Popsink subscription: one source table (a datamodel) delivered to a target " +
+			"connector, optionally through a mapper. Find the datamodel of a source table with the " +
+			"`popsink_datamodel` data source. Creating, changing, starting or pausing a subscription restarts " +
+			"its target connector's worker when that worker is running; it never restarts the source.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "The unique identifier of the subscription.",
@@ -77,8 +82,9 @@ func (r *subscriptionResource) Schema(ctx context.Context, req resource.SchemaRe
 				Required:    true,
 			},
 			"datamodel_id": schema.StringAttribute{
-				Description: "The ID of the datamodel this subscription reads from. Changing this forces a new subscription.",
-				Required:    true,
+				Description: "The ID of the datamodel (source table) this subscription reads from: " +
+					"`data.popsink_datamodel.<name>.id`. Changing this forces a new subscription.",
+				Required: true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
@@ -91,11 +97,12 @@ func (r *subscriptionResource) Schema(ctx context.Context, req resource.SchemaRe
 				},
 			},
 			"smt_config": schema.StringAttribute{
-				Description: "SMT (single-message transform) chain configuration as a JSON array string. " +
-					"Treated opaquely in v1. Sent to the API's SMT/mapper configuration; the provider keeps " +
-					"the configured value in state and uses config_hash for drift detection.",
+				Description: "The mapper as raw JSON (`jsonencode([...])`): a list of the data-plane's mapper " +
+					"columns (`key`, `path`, `cast`, ...). An escape hatch for a field the `mapper` blocks do not " +
+					"cover yet; conflicts with them.",
 				Optional: true,
 			},
+			"iceberg": icebergAttribute(),
 			"consumer_id": schema.StringAttribute{
 				Description: "Optional consumer ID for the subscription.",
 				Optional:    true,
@@ -105,7 +112,7 @@ func (r *subscriptionResource) Schema(ctx context.Context, req resource.SchemaRe
 				},
 			},
 			"error_table_enabled": schema.BoolAttribute{
-				Description: "Whether an error table is enabled for this subscription.",
+				Description: "Whether records the target refuses are written to an error table instead of blocking delivery.",
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.Bool{
@@ -113,40 +120,46 @@ func (r *subscriptionResource) Schema(ctx context.Context, req resource.SchemaRe
 				},
 			},
 			"error_table_name": schema.StringAttribute{
-				Description: "Name of the error table (when enabled).",
-				Optional:    true,
-				Computed:    true,
+				Description: "Name of the error table (when enabled). The data-plane refuses a name its target " +
+					"cannot carry, or one a subscription of the same target already delivers into.",
+				Optional: true,
+				Computed: true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
 			"error_table_target_id": schema.StringAttribute{
-				Description: "Target connector ID that receives error-table rows.",
-				Optional:    true,
-				Computed:    true,
+				Description: "Another target connector that receives the error-table rows. Leave unset on a " +
+					"target that keeps its error tables itself, such as Iceberg.",
+				Optional: true,
+				Computed: true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
 			"target_table_name": schema.StringAttribute{
-				Description: "Target table name. Defaults to \"root\".",
-				Optional:    true,
-				Computed:    true,
+				Description: "The destination table. Left unset, the data-plane names it after the source table " +
+					"(with its schema when two schemas of the source hold the same table). On an Iceberg target " +
+					"it is created in the target connector's namespace. A name the target cannot carry is " +
+					"rewritten by the data-plane, which the provider reports as an error naming both spellings.",
+				Optional: true,
+				Computed: true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
 			"backfill": schema.BoolAttribute{
-				Description: "Whether the subscription backfills existing data.",
-				Optional:    true,
-				Computed:    true,
+				Description:        "Ignored: the data-plane no longer backfills on subscription save (#5284).",
+				DeprecationMessage: "backfill is ignored by the data-plane and no longer sent; remove it.",
+				Optional:           true,
+				Computed:           true,
 				PlanModifiers: []planmodifier.Bool{
 					boolplanmodifier.UseStateForUnknown(),
 				},
 			},
 			attrDesiredState: schema.StringAttribute{
 				Description: "Desired lifecycle state: \"running\" (enabled) or \"paused\" (disabled). " +
-					"Defaults to the server state after creation.",
+					"A new subscription runs unless this says otherwise.",
 				Optional: true,
 				Computed: true,
 				Validators: []validator.String{
@@ -159,14 +172,14 @@ func (r *subscriptionResource) Schema(ctx context.Context, req resource.SchemaRe
 			"status": schema.StringAttribute{
 				Description: "The current runtime status of the subscription.",
 				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
 			},
 			"config_hash": schema.StringAttribute{
 				Description: "Server-computed stable hash of the subscription configuration, for drift detection.",
 				Computed:    true,
 			},
+		},
+		Blocks: map[string]schema.Block{
+			"mapper": mapperBlock(),
 		},
 	}
 }
@@ -188,6 +201,30 @@ func (r *subscriptionResource) Configure(ctx context.Context, req resource.Confi
 	r.client = c
 }
 
+// ValidateConfig refuses a mapper given both as blocks and as raw JSON, and
+// raw JSON that is not a list of mapper columns.
+func (r *subscriptionResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var mapper types.List
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("mapper"), &mapper)...)
+	var smt types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("smt_config"), &smt)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !mapper.IsNull() && !mapper.IsUnknown() && len(mapper.Elements()) > 0 && !smt.IsNull() {
+		resp.Diagnostics.AddAttributeError(path.Root("smt_config"), "Conflicting Mapper",
+			"Set the mapper either as mapper blocks or as smt_config, not both.")
+		return
+	}
+	if smt.IsNull() || smt.IsUnknown() {
+		return
+	}
+	if _, err := parseSmtConfig(smt); err != nil {
+		resp.Diagnostics.AddAttributeError(path.Root("smt_config"), "Invalid smt_config",
+			fmt.Sprintf("smt_config must be a JSON list of mapper columns: %s", err))
+	}
+}
+
 func (r *subscriptionResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan subscriptionResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -195,9 +232,9 @@ func (r *subscriptionResource) Create(ctx context.Context, req resource.CreateRe
 		return
 	}
 
-	smt, err := parseSmtConfig(plan.SmtConfig)
+	mapper, err := desiredMapper(&plan)
 	if err != nil {
-		resp.Diagnostics.AddError("Invalid smt_config", fmt.Sprintf("Could not parse smt_config as a JSON array: %s", err))
+		resp.Diagnostics.AddError("Invalid smt_config", err.Error())
 		return
 	}
 
@@ -205,12 +242,13 @@ func (r *subscriptionResource) Create(ctx context.Context, req resource.CreateRe
 		Name:              plan.Name.ValueString(),
 		DatamodelID:       plan.DatamodelID.ValueString(),
 		TargetConnectorID: plan.TargetConnectorID.ValueString(),
-		SmtConfig:         smt,
 		ConsumerID:        subStrPtr(plan.ConsumerID),
 		ErrorTableEnabled: plan.ErrorTableEnabled.ValueBool(),
 		ErrorTableName:    subStrOrEmpty(plan.ErrorTableName),
-		TargetTableName:   subStrOrEmpty(plan.TargetTableName),
-		Backfill:          plan.Backfill.ValueBool(),
+		TargetTableName:   subStrPtr(plan.TargetTableName),
+	}
+	if len(mapper) > 0 {
+		createReq.SmtConfig = mapper
 	}
 
 	id, err := r.client.CreateSubscription(ctx, createReq)
@@ -218,31 +256,48 @@ func (r *subscriptionResource) Create(ctx context.Context, req resource.CreateRe
 		resp.Diagnostics.AddError("Error Creating Subscription", fmt.Sprintf("Could not create subscription: %s", err))
 		return
 	}
-
-	// error_table_target_id is not part of the create body; apply it via update.
-	if !plan.ErrorTableTargetID.IsNull() && !plan.ErrorTableTargetID.IsUnknown() {
-		etid := plan.ErrorTableTargetID.ValueString()
-		if err := r.client.UpdateSubscription(ctx, id, &client.SubscriptionUpdate{ErrorTableTargetID: &etid}); err != nil {
-			resp.Diagnostics.AddError("Error Creating Subscription", fmt.Sprintf("Could not set error_table_target_id: %s", err))
-			return
-		}
-	}
-
-	sub, err := r.reconcileDesiredState(ctx, id, plan.DesiredState)
-	if err != nil {
-		resp.Diagnostics.AddError("Error Setting Subscription State", fmt.Sprintf("Could not set desired_state on subscription %s: %s", id, err))
-		return
-	}
-	if sub == nil {
-		sub, err = r.client.GetSubscription(ctx, id)
-		if err != nil {
-			resp.Diagnostics.AddError("Error Reading Subscription", fmt.Sprintf("Could not read subscription %s after create: %s", id, err))
-			return
-		}
-	}
-
-	r.mapToState(&plan, sub)
 	tflog.Info(ctx, "Created subscription", map[string]any{"id": id})
+
+	// What the create body cannot carry goes in one PATCH, so a running
+	// target restarts once more at most.
+	followUp := &client.SubscriptionUpdate{
+		ErrorTableTargetID: subStrPtr(plan.ErrorTableTargetID),
+		Iceberg:            icebergFromModel(plan.Iceberg),
+	}
+	var stepErr error
+	if !followUp.IsEmpty() {
+		if err := r.client.UpdateSubscription(ctx, id, followUp); err != nil {
+			stepErr = fmt.Errorf("could not apply error_table_target_id / iceberg: %w", err)
+		}
+	}
+
+	var sub *client.SubscriptionRead
+	if stepErr == nil {
+		sub, stepErr = r.client.GetSubscription(ctx, id)
+		if stepErr == nil && sub == nil {
+			stepErr = fmt.Errorf("subscription %s disappeared right after its creation", id)
+		}
+	}
+	if stepErr == nil {
+		var changed *client.SubscriptionRead
+		changed, stepErr = r.reconcileDesiredState(ctx, id, plan.DesiredState, sub.Enabled)
+		if changed != nil {
+			sub = changed
+		}
+	}
+
+	if stepErr != nil {
+		resp.Diagnostics.AddError("Error Creating Subscription", fmt.Sprintf("Subscription %s was created, but: %s", id, stepErr))
+		// Keep the subscription in state (tainted) rather than orphan it.
+		if sub == nil {
+			if sub, _ = r.client.GetSubscription(ctx, id); sub == nil {
+				return
+			}
+		}
+	}
+
+	resp.Diagnostics.Append(checkStoredAsPlanned(&plan, sub)...)
+	r.mapToState(&plan, sub, false)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -263,7 +318,7 @@ func (r *subscriptionResource) Read(ctx context.Context, req resource.ReadReques
 		return
 	}
 
-	r.mapToState(&state, sub)
+	r.mapToState(&state, sub, true)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -280,79 +335,34 @@ func (r *subscriptionResource) Update(ctx context.Context, req resource.UpdateRe
 	}
 
 	id := state.ID.ValueString()
-	updateReq := &client.SubscriptionUpdate{}
-	changed := false
-
-	if !plan.Name.Equal(state.Name) {
-		v := plan.Name.ValueString()
-		updateReq.Name = &v
-		changed = true
-	}
-	if !plan.SmtConfig.Equal(state.SmtConfig) {
-		smt, err := parseSmtConfig(plan.SmtConfig)
-		if err != nil {
-			resp.Diagnostics.AddError("Invalid smt_config", fmt.Sprintf("Could not parse smt_config as a JSON array: %s", err))
-			return
-		}
-		updateReq.MapperConfig = smt
-		changed = true
-	}
-	if !plan.ConsumerID.Equal(state.ConsumerID) {
-		updateReq.ConsumerID = subStrPtr(plan.ConsumerID)
-		changed = true
-	}
-	if !plan.ErrorTableEnabled.Equal(state.ErrorTableEnabled) {
-		v := plan.ErrorTableEnabled.ValueBool()
-		updateReq.ErrorTableEnabled = &v
-		changed = true
-	}
-	if !plan.ErrorTableName.Equal(state.ErrorTableName) {
-		v := plan.ErrorTableName.ValueString()
-		updateReq.ErrorTableName = &v
-		changed = true
-	}
-	if !plan.ErrorTableTargetID.Equal(state.ErrorTableTargetID) {
-		updateReq.ErrorTableTargetID = subStrPtr(plan.ErrorTableTargetID)
-		changed = true
-	}
-	if !plan.TargetTableName.Equal(state.TargetTableName) {
-		v := plan.TargetTableName.ValueString()
-		updateReq.TargetTableName = &v
-		changed = true
-	}
-	if !plan.Backfill.Equal(state.Backfill) {
-		v := plan.Backfill.ValueBool()
-		updateReq.Backfill = &v
-		changed = true
+	updateReq, err := subscriptionChanges(&plan, &state)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid smt_config", err.Error())
+		return
 	}
 
-	if changed {
+	// One PATCH for every changed field: each restarts a running target.
+	if !updateReq.IsEmpty() {
 		if err := r.client.UpdateSubscription(ctx, id, updateReq); err != nil {
 			resp.Diagnostics.AddError("Error Updating Subscription", fmt.Sprintf("Could not update subscription %s: %s", id, err))
 			return
 		}
 	}
 
-	// Reconcile lifecycle if desired_state changed.
-	var sub *client.SubscriptionRead
-	if !plan.DesiredState.Equal(state.DesiredState) {
-		var err error
-		sub, err = r.reconcileDesiredState(ctx, id, plan.DesiredState)
-		if err != nil {
-			resp.Diagnostics.AddError("Error Setting Subscription State", fmt.Sprintf("Could not set desired_state on subscription %s: %s", id, err))
-			return
-		}
+	sub, err := r.client.GetSubscription(ctx, id)
+	if err != nil || sub == nil {
+		resp.Diagnostics.AddError("Error Reading Subscription", fmt.Sprintf("Could not read subscription %s after update: %v", id, err))
+		return
 	}
-	if sub == nil {
-		var err error
-		sub, err = r.client.GetSubscription(ctx, id)
-		if err != nil {
-			resp.Diagnostics.AddError("Error Reading Subscription", fmt.Sprintf("Could not read subscription %s after update: %s", id, err))
-			return
-		}
+	if changed, err := r.reconcileDesiredState(ctx, id, plan.DesiredState, sub.Enabled); err != nil {
+		resp.Diagnostics.AddError("Error Setting Subscription State", fmt.Sprintf("Could not set desired_state on subscription %s: %s", id, err))
+		return
+	} else if changed != nil {
+		sub = changed
 	}
 
-	r.mapToState(&plan, sub)
+	resp.Diagnostics.Append(checkStoredAsPlanned(&plan, sub)...)
+	r.mapToState(&plan, sub, false)
 	tflog.Info(ctx, "Updated subscription", map[string]any{"id": id})
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
@@ -375,25 +385,114 @@ func (r *subscriptionResource) ImportState(ctx context.Context, req resource.Imp
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-// reconcileDesiredState applies start/pause to match the desired state and
-// returns the refreshed subscription. Returns (nil, nil) when no action was
-// needed (desired_state unknown/null), so the caller performs its own read.
-func (r *subscriptionResource) reconcileDesiredState(ctx context.Context, id string, desired types.String) (*client.SubscriptionRead, error) {
+// subscriptionChanges returns the PATCH body for what differs between plan
+// and state.
+func subscriptionChanges(plan, state *subscriptionResourceModel) (*client.SubscriptionUpdate, error) {
+	u := &client.SubscriptionUpdate{}
+
+	if !plan.Name.Equal(state.Name) {
+		v := plan.Name.ValueString()
+		u.Name = &v
+	}
+
+	want, err := desiredMapper(plan)
+	if err != nil {
+		return nil, err
+	}
+	// Encryption keys included: a new key is a change to send.
+	had, _ := desiredMapper(state)
+	if !jsonEqual(want, had) {
+		u.MapperConfig = &want
+	}
+
+	if !plan.ConsumerID.Equal(state.ConsumerID) {
+		u.ConsumerID = subStrPtr(plan.ConsumerID)
+	}
+	if !plan.ErrorTableEnabled.Equal(state.ErrorTableEnabled) {
+		v := plan.ErrorTableEnabled.ValueBool()
+		u.ErrorTableEnabled = &v
+	}
+	if !plan.ErrorTableName.Equal(state.ErrorTableName) {
+		v := plan.ErrorTableName.ValueString()
+		u.ErrorTableName = &v
+	}
+	if !plan.ErrorTableTargetID.Equal(state.ErrorTableTargetID) {
+		u.ErrorTableTargetID = subStrPtr(plan.ErrorTableTargetID)
+	}
+	if !plan.TargetTableName.Equal(state.TargetTableName) {
+		u.TargetTableName = subStrPtr(plan.TargetTableName)
+	}
+	if plan.Iceberg != nil && (state.Iceberg == nil || !jsonEqual(icebergFromModel(plan.Iceberg), icebergFromModel(state.Iceberg))) {
+		u.Iceberg = icebergFromModel(plan.Iceberg)
+	}
+	return u, nil
+}
+
+// desiredMapper returns the mapper a model configures, in the request shape:
+// smt_config when set, else the mapper blocks (an empty list for none).
+func desiredMapper(m *subscriptionResourceModel) ([]map[string]any, error) {
+	if !m.SmtConfig.IsNull() && !m.SmtConfig.IsUnknown() && m.SmtConfig.ValueString() != "" {
+		out, err := parseSmtConfig(m.SmtConfig)
+		if err != nil {
+			return nil, fmt.Errorf("could not parse smt_config as a JSON list: %w", err)
+		}
+		return out, nil
+	}
+	return mapperToJSON(mapperFromModel(m.Mapper))
+}
+
+// reconcileDesiredState starts or pauses the subscription when its enabled
+// flag differs from the desired state, and returns the refreshed subscription;
+// nil when nothing had to change, so no target restart is spent on it.
+func (r *subscriptionResource) reconcileDesiredState(ctx context.Context, id string, desired types.String, enabled bool) (*client.SubscriptionRead, error) {
 	if desired.IsNull() || desired.IsUnknown() {
 		return nil, nil
 	}
 	switch desired.ValueString() {
 	case desiredStatePaused:
+		if !enabled {
+			return nil, nil
+		}
 		return r.client.PauseSubscription(ctx, id)
 	case desiredStateRunning:
+		if enabled {
+			return nil, nil
+		}
 		return r.client.StartSubscription(ctx, id)
 	default:
 		return nil, nil
 	}
 }
 
-// parseSmtConfig parses the opaque smt_config JSON array string into the client
-// shape. An unset value yields nil.
+// checkStoredAsPlanned reports a configured value the data-plane stored under
+// another spelling (a sanitized table name, an error table moved onto its own
+// target): Terraform would otherwise fail with a bare "inconsistent result".
+func checkStoredAsPlanned(plan *subscriptionResourceModel, sub *client.SubscriptionRead) diag.Diagnostics {
+	var diags diag.Diagnostics
+	check := func(attr string, planned types.String, got string) {
+		if planned.IsNull() || planned.IsUnknown() || planned.ValueString() == got {
+			return
+		}
+		diags.AddAttributeError(path.Root(attr), "Value Rewritten by the Data-Plane",
+			fmt.Sprintf("The data-plane stored %s as %q, not %q as configured: it rewrites a value its "+
+				"target cannot use. Set %s = %q (or leave it unset) to match.", attr, got, planned.ValueString(), attr, got))
+	}
+	check("target_table_name", plan.TargetTableName, sub.TargetTableName)
+	check("error_table_name", plan.ErrorTableName, sub.ErrorTableName)
+	got := ""
+	if sub.ErrorTableTargetID != nil {
+		got = *sub.ErrorTableTargetID
+	}
+	if !plan.ErrorTableTargetID.IsNull() && !plan.ErrorTableTargetID.IsUnknown() && plan.ErrorTableTargetID.ValueString() != got {
+		diags.AddAttributeError(path.Root("error_table_target_id"), "Value Rewritten by the Data-Plane",
+			fmt.Sprintf("The data-plane stored error_table_target_id as %q, not %q as configured. A target "+
+				"that keeps its error tables itself (Iceberg among them) takes no error_table_target_id: leave it unset.",
+				got, plan.ErrorTableTargetID.ValueString()))
+	}
+	return diags
+}
+
+// parseSmtConfig parses the smt_config JSON list. An unset value yields nil.
 func parseSmtConfig(v types.String) ([]map[string]any, error) {
 	if v.IsNull() || v.IsUnknown() || v.ValueString() == "" {
 		return nil, nil
@@ -402,14 +501,18 @@ func parseSmtConfig(v types.String) ([]map[string]any, error) {
 	if err := json.Unmarshal([]byte(v.ValueString()), &out); err != nil {
 		return nil, err
 	}
+	if _, err := mapperFromJSON(out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
-// mapToState refreshes the model from a read response. smt_config is preserved
-// from the model (the provider treats it opaquely; drift is tracked via
-// config_hash). Required replace-triggering IDs are only overwritten when the
-// response provides them (e.g. on import).
-func (r *subscriptionResource) mapToState(model *subscriptionResourceModel, sub *client.SubscriptionRead) {
+// mapToState refreshes the model from a read response. After an apply
+// (refresh false) the mapper and Iceberg options keep their planned values,
+// which the data-plane only echoes; on a refresh they are compared with what
+// the data-plane stores, and replaced when they differ so the plan shows the
+// drift. An imported subscription takes its mapper as mapper blocks.
+func (r *subscriptionResource) mapToState(model *subscriptionResourceModel, sub *client.SubscriptionRead, refresh bool) {
 	model.ID = types.StringValue(sub.ID)
 	model.Name = types.StringValue(sub.Name)
 	model.Status = types.StringValue(sub.Status)
@@ -425,16 +528,63 @@ func (r *subscriptionResource) mapToState(model *subscriptionResourceModel, sub 
 	model.TargetTableName = types.StringValue(sub.TargetTableName)
 	model.ErrorTableEnabled = types.BoolValue(sub.ErrorTableEnabled)
 	model.ErrorTableName = types.StringValue(sub.ErrorTableName)
-	model.Backfill = types.BoolValue(sub.Backfill)
-
 	model.ConsumerID = nullableString(sub.ConsumerID)
 	model.ErrorTableTargetID = nullableString(sub.ErrorTableTargetID)
+
+	// Ignored by the data-plane: kept as configured, false when unset.
+	if model.Backfill.IsNull() || model.Backfill.IsUnknown() {
+		model.Backfill = types.BoolValue(false)
+	}
 
 	if sub.Enabled {
 		model.DesiredState = types.StringValue(desiredStateRunning)
 	} else {
 		model.DesiredState = types.StringValue(desiredStatePaused)
 	}
+
+	if refresh {
+		refreshMapper(model, sub)
+	}
+	switch {
+	case model.Iceberg == nil:
+	case refresh && !sameIceberg(model.Iceberg, sub.Iceberg):
+		model.Iceberg = icebergToModel(sub.Iceberg, model.Iceberg)
+	case model.Iceberg.MetadataColumns.IsUnknown() || model.Iceberg.MetadataColumns.IsNull():
+		model.Iceberg.MetadataColumns = icebergToModel(sub.Iceberg, nil).MetadataColumns
+	}
+}
+
+// refreshMapper replaces the configured mapper with the stored one when they
+// differ, in the form it was configured in.
+func refreshMapper(model *subscriptionResourceModel, sub *client.SubscriptionRead) {
+	stored, err := mapperFromJSON(sub.SmtConfig)
+	if err != nil {
+		return
+	}
+	if !model.SmtConfig.IsNull() && model.SmtConfig.ValueString() != "" {
+		raw, err := parseSmtConfig(model.SmtConfig)
+		if err != nil {
+			return
+		}
+		configured, _ := mapperFromJSON(raw)
+		if !sameMapper(configured, stored) {
+			// Decoded from JSON a moment ago, so it encodes again; if it ever
+			// did not, keeping the configured value only hides the drift.
+			if b, err := json.Marshal(sub.SmtConfig); err == nil {
+				model.SmtConfig = types.StringValue(string(b))
+			}
+		}
+		return
+	}
+	if !sameMapper(mapperFromModel(model.Mapper), stored) {
+		model.Mapper = mapperToModel(stored, model.Mapper)
+	}
+}
+
+func jsonEqual(a, b any) bool {
+	ja, errA := json.Marshal(a)
+	jb, errB := json.Marshal(b)
+	return errA == nil && errB == nil && string(ja) == string(jb)
 }
 
 func nullableString(s *string) types.String {

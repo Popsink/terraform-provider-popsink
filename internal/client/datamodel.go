@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 )
 
 // DataModelRead is the subset of a datamodel the provider adopts and manages.
@@ -63,4 +64,28 @@ func (c *Client) dataModelLifecycle(ctx context.Context, id, action string) (*Da
 		return nil, err
 	}
 	return &result, nil
+}
+
+// DataModelSummary is one row of GET /datamodels/: enough to find the
+// datamodel a source connector derived for one of its tables.
+type DataModelSummary struct {
+	ID                 string  `json:"id"`
+	Name               string  `json:"name"`
+	Label              string  `json:"label"`
+	SourceConnectorID  *string `json:"source_connector_id"`
+	SourceSchema       *string `json:"source_schema"`
+	SourceTable        *string `json:"source_table"`
+	SourceTopic        *string `json:"source_topic"`
+	DefaultTargetTable *string `json:"default_target_table"`
+	Enabled            bool    `json:"enabled"`
+}
+
+// ListDataModels lists the datamodels a source connector derived, in the
+// environment envID. The route scopes every read to one environment, so the
+// caller names it: an API key has no active environment to fall back on.
+func (c *Client) ListDataModels(ctx context.Context, envID, sourceConnectorID string) ([]DataModelSummary, error) {
+	q := url.Values{}
+	q.Set("env", envID)
+	q.Set("source_connector_id", sourceConnectorID)
+	return listPages[DataModelSummary](ctx, c, "/datamodels/", q)
 }

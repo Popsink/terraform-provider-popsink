@@ -24,6 +24,13 @@ import (
 // every variable replaced by a literal and every host made unresolvable.
 func exampleConnector(t *testing.T, name, connectorName string) string {
 	t.Helper()
+	return exampleConnectorAs(t, name, "test", connectorName)
+}
+
+// exampleConnectorAs is exampleConnector with the block labelled label, for a
+// configuration that holds several connectors.
+func exampleConnectorAs(t *testing.T, name, label, connectorName string) string {
+	t.Helper()
 	raw, err := os.ReadFile("../../examples/connectors.tf")
 	if err != nil {
 		t.Fatalf("reading the examples: %v", err)
@@ -35,7 +42,7 @@ func exampleConnector(t *testing.T, name, connectorName string) string {
 		t.Fatalf("examples/connectors.tf has no popsink_connector.%s", name)
 	}
 
-	block = strings.Replace(block, `"popsink_connector" "`+name+`"`, `"popsink_connector" "test"`, 1)
+	block = strings.Replace(block, `"popsink_connector" "`+name+`"`, `"popsink_connector" "`+label+`"`, 1)
 	block = regexp.MustCompile(`(?m)^  name(\s+)= ".*"$`).ReplaceAllString(block, `  name$1= "`+connectorName+`"`)
 	block = strings.ReplaceAll(block, "popsink_team.example.id", "popsink_team.test.id")
 	block = regexp.MustCompile(`var\.(\w+)`).ReplaceAllString(block, `"tf-acc-$1"`)

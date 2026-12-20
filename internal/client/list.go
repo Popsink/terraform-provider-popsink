@@ -20,9 +20,9 @@ type NamedObject struct {
 const listPageSize = 100
 
 // page mirrors fastapi-pagination's Page[T] envelope.
-type page struct {
-	Items []NamedObject `json:"items"`
-	Pages int           `json:"pages"`
+type page[T any] struct {
+	Items []T `json:"items"`
+	Pages int `json:"pages"`
 }
 
 // ListTeams lists the teams of the caller's active environment
@@ -55,7 +55,13 @@ func (c *Client) ListConnectors(ctx context.Context, envID string) ([]NamedObjec
 
 // listAll walks every page of a fastapi-pagination list endpoint.
 func (c *Client) listAll(ctx context.Context, path string, query url.Values) ([]NamedObject, error) {
-	var out []NamedObject
+	return listPages[NamedObject](ctx, c, path, query)
+}
+
+// listPages walks every page of a fastapi-pagination list endpoint, decoding
+// each item as T.
+func listPages[T any](ctx context.Context, c *Client, path string, query url.Values) ([]T, error) {
+	var out []T
 	for n := 1; ; n++ {
 		q := url.Values{}
 		for k, v := range query {
@@ -72,7 +78,7 @@ func (c *Client) listAll(ctx context.Context, path string, query url.Values) ([]
 			return nil, err
 		}
 
-		var p page
+		var p page[T]
 		err = decodeJSONBody(resp.Body, &p)
 		_ = resp.Body.Close()
 		if err != nil {

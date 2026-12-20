@@ -8,8 +8,59 @@ import (
 	"net/http"
 )
 
+// MapperColumn is one column of a subscription's mapper (the data-plane's
+// MapperColumnConfig): the destination column `key`, where its value comes
+// from (`path` in the record, a `static` value, or concatenated fields), and
+// the transformation applied on the way (cast, hash, encryption).
+type MapperColumn struct {
+	Key               string             `json:"key"`
+	Path              string             `json:"path,omitempty"`
+	Static            string             `json:"static,omitempty"`
+	StaticOn          string             `json:"static_on,omitempty"`
+	Cast              *string            `json:"cast,omitempty"`
+	CastFormat        *string            `json:"cast_format,omitempty"`
+	PrimaryKey        bool               `json:"primary_key"`
+	Nullable          *bool              `json:"nullable,omitempty"`
+	Partition         *bool              `json:"partition,omitempty"`
+	ConcatenateFields []ConcatenateField `json:"concatenate_fields,omitempty"`
+	HashMethod        *string            `json:"hash_method,omitempty"`
+	EncryptMethod     *string            `json:"encrypt_method,omitempty"`
+	// EncryptKey reads back as "<redacted>"; sending "<redacted>" keeps the
+	// stored key.
+	EncryptKey *string `json:"encrypt_key,omitempty"`
+}
+
+// ConcatenateField is one part of a concatenated mapper column: a record path
+// or a static string.
+type ConcatenateField struct {
+	Path   string `json:"path"`
+	Static string `json:"static"`
+}
+
+// RedactedSecret is what the data-plane answers in place of a mapper
+// encryption key, and what keeps the stored key when sent back.
+const RedactedSecret = "<redacted>"
+
+// IcebergPartitionField is one partition field of an Iceberg table.
+type IcebergPartitionField struct {
+	Column    string `json:"column"`
+	Transform string `json:"transform"`
+}
+
+// IcebergOptions are a subscription's Iceberg table options. Creation options
+// (format version, partition spec, table properties) only apply to a table not
+// created yet. An omitted MetadataColumns keeps the stored value on update.
+type IcebergOptions struct {
+	MetadataColumns *bool                   `json:"metadata_columns,omitempty"`
+	FormatVersion   *int64                  `json:"format_version,omitempty"`
+	PartitionSpec   []IcebergPartitionField `json:"partition_spec"`
+	TableProperties map[string]string       `json:"table_properties"`
+}
+
 // SubscriptionCreate is the request body to create a subscription. The
-// data-plane create endpoint accepts the SMT chain under `smt_config`.
+// create endpoint takes the mapper under `smt_config`; `backfill` is no longer
+// sent: the data-plane ignores it since #5284. A nil TargetTableName lets the
+// data-plane name the destination after the datamodel's source table.
 type SubscriptionCreate struct {
 	Name              string           `json:"name"`
 	DatamodelID       string           `json:"datamodel_id"`
@@ -18,33 +69,39 @@ type SubscriptionCreate struct {
 	ConsumerID        *string          `json:"consumer_id,omitempty"`
 	ErrorTableEnabled bool             `json:"error_table_enabled"`
 	ErrorTableName    string           `json:"error_table_name"`
-	TargetTableName   string           `json:"target_table_name"`
-	Backfill          bool             `json:"backfill"`
+	TargetTableName   *string          `json:"target_table_name,omitempty"`
 }
 
-// SubscriptionUpdate is the partial update body. Note the data-plane update
-// endpoint carries the SMT chain under `mapper_config` (not `smt_config`); the
-// resource maps its opaque smt_config attribute onto this field.
+// SubscriptionUpdate is the partial update body. The update endpoint carries
+// the mapper under `mapper_config` (not `smt_config`); a pointer so that an
+// empty mapper is sent as [] (clearing it) rather than omitted.
 type SubscriptionUpdate struct {
-	Name               *string          `json:"name,omitempty"`
-	MapperConfig       []map[string]any `json:"mapper_config,omitempty"`
-	ConsumerID         *string          `json:"consumer_id,omitempty"`
-	ErrorTableEnabled  *bool            `json:"error_table_enabled,omitempty"`
-	ErrorTableName     *string          `json:"error_table_name,omitempty"`
-	ErrorTableTargetID *string          `json:"error_table_target_id,omitempty"`
-	TargetTableName    *string          `json:"target_table_name,omitempty"`
-	Backfill           *bool            `json:"backfill,omitempty"`
+	Name               *string           `json:"name,omitempty"`
+	MapperConfig       *[]map[string]any `json:"mapper_config,omitempty"`
+	ConsumerID         *string           `json:"consumer_id,omitempty"`
+	ErrorTableEnabled  *bool             `json:"error_table_enabled,omitempty"`
+	ErrorTableName     *string           `json:"error_table_name,omitempty"`
+	ErrorTableTargetID *string           `json:"error_table_target_id,omitempty"`
+	TargetTableName    *string           `json:"target_table_name,omitempty"`
+	Iceberg            *IcebergOptions   `json:"iceberg,omitempty"`
+}
+
+// IsEmpty reports whether the update carries no field at all.
+func (u *SubscriptionUpdate) IsEmpty() bool {
+	return *u == SubscriptionUpdate{}
 }
 
 // SubscriptionRead is the detail response. Field tags mirror
 // SubscriptionDetailDTO (a mix of snake_case config fields and camelCase
-// display fields).
+// display fields). SmtConfig is the mapper, encryption keys redacted.
 type SubscriptionRead struct {
 	ID                 string           `json:"id"`
 	Name               string           `json:"name"`
 	Status             string           `json:"status"`
+	SourceID           *string          `json:"sourceId"`
 	DatamodelID        *string          `json:"datamodel_id"`
 	TargetID           *string          `json:"targetId"`
+	TargetType         *string          `json:"targetType"`
 	TargetTableName    string           `json:"target_table_name"`
 	SmtConfig          []map[string]any `json:"smt_config"`
 	ConsumerID         *string          `json:"consumer_id"`
@@ -53,6 +110,7 @@ type SubscriptionRead struct {
 	ErrorTableTargetID *string          `json:"error_table_target_id"`
 	Backfill           bool             `json:"backfill"`
 	Enabled            bool             `json:"enabled"`
+	Iceberg            *IcebergOptions  `json:"iceberg"`
 	ConfigHash         string           `json:"config_hash"`
 }
 

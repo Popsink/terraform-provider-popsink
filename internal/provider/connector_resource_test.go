@@ -8,7 +8,9 @@ import (
 )
 
 // TestConnectorResourceJSONConfigurationIsSensitive locks in that credentials
-// carried by json_configuration are redacted from plan output and logs (#26).
+// carried by json_configuration and sensitive_configuration are redacted from
+// plan output and logs (#26), and that configuration is not, so the plan shows
+// which field changes (DEV-1050).
 func TestConnectorResourceJSONConfigurationIsSensitive(t *testing.T) {
 	r := NewConnectorResource()
 
@@ -27,13 +29,19 @@ func TestConnectorResourceJSONConfigurationIsSensitive(t *testing.T) {
 	if !attr.IsSensitive() {
 		t.Error("expected json_configuration to be marked Sensitive")
 	}
+	if !resp.Schema.Attributes["sensitive_configuration"].IsSensitive() {
+		t.Error("expected sensitive_configuration to be marked Sensitive")
+	}
+	if resp.Schema.Attributes["configuration"].IsSensitive() {
+		t.Error("expected configuration not to be marked Sensitive, so the plan diff is readable")
+	}
 }
 
 // TestConnectorTypesCoversDataPlaneEnum locks in the full set of connector
 // types the provider accepts (#24). Keep this in sync with the data-plane
 // ConnectorType enum; the count guard makes accidental drift visible.
 func TestConnectorTypesCoversDataPlaneEnum(t *testing.T) {
-	const want = 28
+	const want = 45
 	if got := len(connectorTypes); got != want {
 		t.Fatalf("expected %d connector types, got %d", want, got)
 	}
@@ -52,6 +60,8 @@ func TestConnectorTypesCoversDataPlaneEnum(t *testing.T) {
 		"ORACLE_SOURCE", "MSSQL_SOURCE", "MYSQL_SOURCE", "SALESFORCE_SOURCE",
 		"BIGQUERY_SOURCE", "SNOWFLAKE_SOURCE", "UNITY_CATALOG_TARGET",
 		"POSTGRES_TARGET", "ELASTICSEARCH_TARGET", "BIGQUERY_TARGET", "WEBHOOK_TARGET",
+		// The first self-hosted customer's connectors (DEV-1050).
+		"IBMI_SOURCE", "MONGO_SOURCE", "ICEBERG_TARGET",
 	} {
 		if !seen[ct] {
 			t.Errorf("expected connector type %s to be supported", ct)

@@ -128,10 +128,10 @@ func (d *connectorDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 	resp.Schema = schema.Schema{
 		Description: "Look up an existing Popsink connector by name.",
 		Attributes: map[string]schema.Attribute{
-			"name":           schema.StringAttribute{Description: "The name of the connector to look up.", Required: true},
-			"id":             schema.StringAttribute{Description: "The unique identifier of the connector.", Computed: true},
-			"connector_type": schema.StringAttribute{Description: "The connector type.", Computed: true},
-			attrTeamID:       schema.StringAttribute{Description: "The team that owns the connector.", Computed: true},
+			"name":            schema.StringAttribute{Description: "The name of the connector to look up.", Required: true},
+			"id":              schema.StringAttribute{Description: "The unique identifier of the connector.", Computed: true},
+			attrConnectorType: schema.StringAttribute{Description: "The connector type.", Computed: true},
+			attrTeamID:        schema.StringAttribute{Description: "The team that owns the connector.", Computed: true},
 		},
 	}
 }

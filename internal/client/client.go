@@ -208,7 +208,9 @@ func (c *Client) send(ctx context.Context, method, path string, jsonData []byte,
 
 // checkResponse checks the API response for errors. The error names the
 // request (method and path) and carries the response body verbatim, so a
-// failing acceptance run shows what the data-plane actually answered.
+// failing acceptance run shows what the data-plane actually answered. It is an
+// *APIError, so callers can read the status and the data-plane's validation
+// problems with errors.As.
 func checkResponse(resp *http.Response) error {
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return nil
@@ -217,16 +219,9 @@ func checkResponse(resp *http.Response) error {
 	bodyBytes, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 
-	request := "API request"
+	apiErr := &APIError{StatusCode: resp.StatusCode, Body: bodyBytes}
 	if req := resp.Request; req != nil && req.URL != nil {
-		request = fmt.Sprintf("API request %s %s", req.Method, req.URL.RequestURI())
+		apiErr.Request = fmt.Sprintf("%s %s", req.Method, req.URL.RequestURI())
 	}
-
-	if resp.StatusCode == http.StatusForbidden {
-		return fmt.Errorf("%s failed with status 403 (forbidden): %s. The provider's credentials "+
-			"have no permission for this operation: with an organization API key, give the key a role on "+
-			"the environment (admin to create or change resources)", request, string(bodyBytes))
-	}
-
-	return fmt.Errorf("%s failed with status %d: %s", request, resp.StatusCode, string(bodyBytes))
+	return apiErr
 }

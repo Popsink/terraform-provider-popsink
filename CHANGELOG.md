@@ -27,6 +27,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   convergence polling and a configurable `state_timeout`).
 - Optional `validate_credentials` on `popsink_connector` — pre-apply credential
   validation via the data-plane per-type check-credentials endpoints.
+- `configuration` and `sensitive_configuration` on `popsink_connector`: the
+  configuration as an HCL object, so the plan shows which field changes, with
+  secrets in a sensitive map merged in at the top level. Examples for IBM i,
+  MongoDB and Iceberg (REST catalog such as Snowflake Open Catalog, static ADLS
+  service-principal storage), applied by the acceptance suite.
+- A configuration the data-plane refuses (HTTP 422) is reported on the
+  configuration attribute, naming the refused field, on create, update and
+  `validate_credentials`.
 - Data sources `popsink_env`, `popsink_team`, `popsink_connector` and
   `popsink_pipeline` for looking up existing resources by name.
 - `terraform-registry-manifest.json` and release wiring for Terraform Registry
@@ -39,9 +47,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `token` is no longer required. Set exactly one of `api_key` and
   `token`; a configuration with both is refused. `token` is now meant for a
   standalone data-plane with no control plane.
-- `connector_type` now accepts all data-plane connector types (28) instead of 7.
+- `connector_type` now accepts all data-plane connector types (45) instead of 7,
+  `MONGO_SOURCE` among them.
 - `json_configuration` on `popsink_connector` is marked sensitive so credentials
   are redacted from plan output and logs.
+
+### Deprecated
+
+- `json_configuration` on `popsink_connector`: use `configuration` and
+  `sensitive_configuration`. It keeps working; exactly one of `configuration`
+  and `json_configuration` may be set.
 
 ### Security
 

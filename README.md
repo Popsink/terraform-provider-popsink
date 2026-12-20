@@ -46,14 +46,17 @@ resource "popsink_connector" "kafka_source" {
   connector_type = "KAFKA_SOURCE"
   team_id        = popsink_team.example.id
 
-  json_configuration = jsonencode({
+  configuration = {
     bootstrap_servers = "kafka.example.com:9092"
     security_protocol = "SASL_SSL"
     sasl_mechanism    = "SCRAM-SHA-256"
     sasl_username     = "admin"
-    sasl_password     = var.kafka_password
     topic             = "orders"
-  })
+  }
+
+  sensitive_configuration = {
+    sasl_password = var.kafka_password
+  }
 }
 ```
 

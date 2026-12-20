@@ -92,3 +92,42 @@ variable "member_user_id" {
   type        = string
   default     = "a7d1f2fc-6e92-4dcd-b1f6-4200e4e9f1f3"
 }
+
+variable "mongo_password" {
+  description = "MongoDB password of the capture user"
+  type        = string
+  sensitive   = true
+  default     = "default"
+}
+
+variable "iceberg_oauth2_client_id" {
+  description = "Snowflake Open Catalog service principal client id"
+  type        = string
+  default     = "default"
+}
+
+variable "iceberg_oauth2_client_secret" {
+  description = "Snowflake Open Catalog service principal client secret"
+  type        = string
+  sensitive   = true
+  default     = "default"
+}
+
+variable "azure_tenant_id" {
+  description = "Entra ID tenant of the ADLS service principal"
+  type        = string
+  default     = "default"
+}
+
+variable "adls_client_id" {
+  description = "Client id of the ADLS service principal"
+  type        = string
+  default     = "default"
+}
+
+variable "adls_client_secret" {
+  description = "Client secret of the ADLS service principal"
+  type        = string
+  sensitive   = true
+  default     = "default"
+}

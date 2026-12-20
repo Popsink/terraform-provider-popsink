@@ -2,11 +2,11 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/resourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -25,6 +25,9 @@ var (
 	_ resource.Resource                = &connectorResource{}
 	_ resource.ResourceWithConfigure   = &connectorResource{}
 	_ resource.ResourceWithImportState = &connectorResource{}
+
+	_ resource.ResourceWithConfigValidators = &connectorResource{}
+	_ resource.ResourceWithValidateConfig   = &connectorResource{}
 )
 
 // connectorTypes lists every connector type accepted by the Popsink data-plane.
@@ -33,8 +36,11 @@ var (
 // (data-plane/back/domains/entities/connector_entity.py). It is maintained by
 // hand: when the data-plane adds a type, add it here. To catch drift, run
 // `make check-connector-types` against a live data-plane (see CONTRIBUTING.md,
-// "Keeping connector_type in sync"). The long-term fix is generating the list
-// from a versioned OpenAPI spec (data-plane#2530).
+// "Keeping connector_type in sync").
+//
+// It is not read from GET /connector-types/: that listing is the UI's curated
+// catalogue and leaves out types the data-plane accepts. The long-term fix is
+// generating the list from a versioned OpenAPI spec (data-plane#2530).
 var connectorTypes = []string{
 	// sources
 	"KAFKA_SOURCE",
@@ -42,7 +48,20 @@ var connectorTypes = []string{
 	"ORACLE_SOURCE",
 	"POSTGRES_SOURCE",
 	"MSSQL_SOURCE",
+	"MSSQL_LOG_SOURCE",
+	"MSSQL_CT_SOURCE",
 	"MYSQL_SOURCE",
+	"MARIADB_SOURCE",
+	"DB2_SOURCE",
+	"DB2_LOG_SOURCE",
+	"MONGO_SOURCE",
+	"POSTGRES_DLT_SOURCE",
+	"MYSQL_DLT_SOURCE",
+	"MSSQL_DLT_SOURCE",
+	"ORACLE_DLT_SOURCE",
+	"IBMI_DLT_SOURCE",
+	"DB2_DLT_SOURCE",
+	"FILESYSTEM_DLT_SOURCE",
 	"DLT_SOURCE",
 	"ZENDESK_SOURCE",
 	"SHOPIFY_SOURCE",
@@ -60,12 +79,16 @@ var connectorTypes = []string{
 	"ORACLE_TARGET",
 	"KAFKA_TARGET",
 	"ICEBERG_TARGET",
+	"PARQUET_TARGET",
 	"UNITY_CATALOG_TARGET",
 	"SNOWFLAKE_TARGET",
 	"POSTGRES_TARGET",
+	"MSSQL_TARGET",
+	"MARIADB_TARGET",
 	"ELASTICSEARCH_TARGET",
 	"BIGQUERY_TARGET",
 	"WEBHOOK_TARGET",
+	"HUBSPOT_TARGET",
 }
 
 func NewConnectorResource() resource.Resource {
@@ -80,16 +103,18 @@ type connectorResource struct {
 }
 
 type connectorResourceModel struct {
-	ID                  types.String `tfsdk:"id"`
-	Name                types.String `tfsdk:"name"`
-	ConnectorType       types.String `tfsdk:"connector_type"`
-	JsonConfiguration   types.String `tfsdk:"json_configuration"`
-	TeamID              types.String `tfsdk:"team_id"`
-	ItemsCount          types.Int64  `tfsdk:"items_count"`
-	Status              types.String `tfsdk:"status"`
-	DesiredState        types.String `tfsdk:"desired_state"`
-	StateTimeout        types.String `tfsdk:"state_timeout"`
-	ValidateCredentials types.Bool   `tfsdk:"validate_credentials"`
+	ID                     types.String  `tfsdk:"id"`
+	Name                   types.String  `tfsdk:"name"`
+	ConnectorType          types.String  `tfsdk:"connector_type"`
+	JsonConfiguration      types.String  `tfsdk:"json_configuration"`
+	Configuration          types.Dynamic `tfsdk:"configuration"`
+	SensitiveConfiguration types.Map     `tfsdk:"sensitive_configuration"`
+	TeamID                 types.String  `tfsdk:"team_id"`
+	ItemsCount             types.Int64   `tfsdk:"items_count"`
+	Status                 types.String  `tfsdk:"status"`
+	DesiredState           types.String  `tfsdk:"desired_state"`
+	StateTimeout           types.String  `tfsdk:"state_timeout"`
+	ValidateCredentials    types.Bool    `tfsdk:"validate_credentials"`
 }
 
 const (
@@ -126,7 +151,7 @@ func (r *connectorResource) Schema(ctx context.Context, req resource.SchemaReque
 				Description: "The name of the connector.",
 				Required:    true,
 			},
-			"connector_type": schema.StringAttribute{
+			attrConnectorType: schema.StringAttribute{
 				Description: "The type of connector. Must be one of the Popsink data-plane connector " +
 					"types (sources and targets). See the resource documentation for the full list " +
 					"and per-type configuration examples.",
@@ -135,13 +160,29 @@ func (r *connectorResource) Schema(ctx context.Context, req resource.SchemaReque
 					stringvalidator.OneOf(connectorTypes...),
 				},
 			},
-			"json_configuration": schema.StringAttribute{
-				Description: "The connector configuration as a JSON string. Carries credentials " +
-					"(passwords, SASL secrets, API keys) and is marked sensitive so its value is " +
-					"redacted from plan output and logs. It is still persisted in Terraform state — " +
-					"prefer data-plane `valueFrom` secret references so credentials never enter state. " +
-					"See the resource documentation's Handling secrets section.",
-				Required:  true,
+			attrConfiguration: schema.DynamicAttribute{
+				Description: "The connector configuration, as an object whose keys are the data-plane's " +
+					"json_configuration fields for connector_type (e.g. { host = \"...\", schemas = [\"MYLIB\"] }). " +
+					"Not sensitive, so the plan shows which field changes: put passwords and keys in " +
+					"sensitive_configuration, or reference a Kubernetes secret with a valueFrom block here. " +
+					"Exactly one of configuration and json_configuration must be set.",
+				Optional: true,
+			},
+			attrSensitiveConfiguration: schema.MapAttribute{
+				Description: "Secret configuration fields (passwords, client secrets, access keys), merged " +
+					"into configuration at its top level before the connector is sent to the data-plane. " +
+					"Marked sensitive, so values are redacted from plan output and logs; they are still " +
+					"persisted in Terraform state. A key may not also be set in configuration.",
+				ElementType: types.StringType,
+				Optional:    true,
+				Sensitive:   true,
+			},
+			attrJSONConfiguration: schema.StringAttribute{
+				Description: "Deprecated: use configuration and sensitive_configuration. The connector " +
+					"configuration as a JSON string, marked sensitive as a whole.",
+				DeprecationMessage: "Use configuration (and sensitive_configuration for secrets) instead: the plan " +
+					"then shows which configuration field changes.",
+				Optional:  true,
 				Sensitive: true,
 			},
 			attrTeamID: schema.StringAttribute{
@@ -188,12 +229,25 @@ func (r *connectorResource) Schema(ctx context.Context, req resource.SchemaReque
 			"validate_credentials": schema.BoolAttribute{
 				Description: "When true, the provider validates the connector's credentials against the " +
 					"data-plane's per-type check-credentials endpoint before creating the connector (and " +
-					"before updating when json_configuration changes), failing the apply on invalid " +
+					"before updating when the configuration changes), failing the apply on invalid " +
 					"credentials. Defaults to false because validation requires the data-plane to reach the " +
 					"source/target system at apply time, which is not always possible from CI.",
 				Optional: true,
 			},
 		},
+	}
+}
+
+func (r *connectorResource) ConfigValidators(ctx context.Context) []resource.ConfigValidator {
+	return []resource.ConfigValidator{
+		resourcevalidator.ExactlyOneOf(
+			path.MatchRoot(attrConfiguration),
+			path.MatchRoot(attrJSONConfiguration),
+		),
+		resourcevalidator.Conflicting(
+			path.MatchRoot(attrSensitiveConfiguration),
+			path.MatchRoot(attrJSONConfiguration),
+		),
 	}
 }
 
@@ -221,14 +275,14 @@ func (r *connectorResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
-	var jsonConfig map[string]any
-	if err := json.Unmarshal([]byte(plan.JsonConfiguration.ValueString()), &jsonConfig); err != nil {
-		resp.Diagnostics.AddError("Invalid JSON Configuration", fmt.Sprintf("Could not parse json_configuration: %s", err))
+	jsonConfig, diags := connectorConfiguration(ctx, &plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	if plan.ValidateCredentials.ValueBool() {
-		r.validateCredentials(ctx, plan.ConnectorType.ValueString(), jsonConfig, &resp.Diagnostics)
+		r.validateCredentials(ctx, &plan, jsonConfig, &resp.Diagnostics)
 		if resp.Diagnostics.HasError() {
 			return
 		}
@@ -243,12 +297,13 @@ func (r *connectorResource) Create(ctx context.Context, req resource.CreateReque
 
 	connector, err := r.client.CreateConnector(ctx, createReq)
 	if err != nil {
-		resp.Diagnostics.AddError("Error Creating Connector", fmt.Sprintf("Could not create connector: %s", err))
+		addAPIErrorDiagnostics(&resp.Diagnostics, "Error Creating Connector", "Could not create connector", err, &plan, connectorBody)
 		return
 	}
 
+	// The configuration attributes keep the planned value: the data-plane
+	// redacts secrets and adds its own keys on read.
 	r.mapToState(&plan, connector)
-	// Preserve the original json_configuration from the plan to avoid diff noise
 
 	if !r.applyDesiredState(ctx, &plan, connector.ID, resp.Diagnostics.AddError, resp.Diagnostics.AddWarning) {
 		return
@@ -276,10 +331,10 @@ func (r *connectorResource) Read(ctx context.Context, req resource.ReadRequest, 
 		return
 	}
 
-	// Keep the plan's json_configuration to avoid unnecessary diffs from key ordering
-	planJSON := state.JsonConfiguration
+	// The configuration attributes keep their state value: the data-plane
+	// redacts secrets and adds its own keys on read, so its answer cannot be
+	// compared with the configuration.
 	r.mapToState(&state, connector)
-	state.JsonConfiguration = planJSON
 
 	// desired_state reflects the observed worker state so out-of-band drift is
 	// detected on the next plan.
@@ -314,14 +369,14 @@ func (r *connectorResource) Update(ctx context.Context, req resource.UpdateReque
 		updateReq.ConnectorType = &ct
 	}
 
-	if !plan.JsonConfiguration.Equal(state.JsonConfiguration) {
-		var jsonConfig map[string]any
-		if err := json.Unmarshal([]byte(plan.JsonConfiguration.ValueString()), &jsonConfig); err != nil {
-			resp.Diagnostics.AddError("Invalid JSON Configuration", fmt.Sprintf("Could not parse json_configuration: %s", err))
+	if configurationChanged(&plan, &state) {
+		jsonConfig, diags := connectorConfiguration(ctx, &plan)
+		resp.Diagnostics.Append(diags...)
+		if resp.Diagnostics.HasError() {
 			return
 		}
 		if plan.ValidateCredentials.ValueBool() {
-			r.validateCredentials(ctx, plan.ConnectorType.ValueString(), jsonConfig, &resp.Diagnostics)
+			r.validateCredentials(ctx, &plan, jsonConfig, &resp.Diagnostics)
 			if resp.Diagnostics.HasError() {
 				return
 			}
@@ -336,12 +391,12 @@ func (r *connectorResource) Update(ctx context.Context, req resource.UpdateReque
 
 	connector, err := r.client.UpdateConnector(ctx, state.ID.ValueString(), updateReq)
 	if err != nil {
-		resp.Diagnostics.AddError("Error Updating Connector", fmt.Sprintf("Could not update connector %s: %s", state.ID.ValueString(), err))
+		addAPIErrorDiagnostics(&resp.Diagnostics, "Error Updating Connector",
+			fmt.Sprintf("Could not update connector %s", state.ID.ValueString()), err, &plan, connectorBody)
 		return
 	}
 
 	r.mapToState(&plan, connector)
-	// Preserve original json_configuration from the plan
 
 	if !r.applyDesiredState(ctx, &plan, connector.ID, resp.Diagnostics.AddError, resp.Diagnostics.AddWarning) {
 		return
@@ -372,7 +427,8 @@ func (r *connectorResource) ImportState(ctx context.Context, req resource.Import
 }
 
 // mapToState maps a ConnectorRead to the terraform state model.
-// Note: JsonConfiguration is NOT set here — callers should preserve the plan value to avoid diff noise.
+// Note: the configuration attributes are NOT set here — callers keep the planned
+// or stored value, since the data-plane redacts secrets on read.
 // desired_state/state_timeout are handled by the caller (applyDesiredState / Read).
 func (r *connectorResource) mapToState(model *connectorResourceModel, connector *client.ConnectorRead) {
 	model.ID = types.StringValue(connector.ID)
@@ -499,7 +555,8 @@ func (r *connectorResource) pollConnectorStatus(ctx context.Context, connectorID
 // validateCredentials calls the data-plane per-type check-credentials endpoint
 // and records a diagnostic when the credentials are rejected, the type has no
 // validation endpoint, or the request fails.
-func (r *connectorResource) validateCredentials(ctx context.Context, connectorType string, config map[string]any, diags *diag.Diagnostics) {
+func (r *connectorResource) validateCredentials(ctx context.Context, model *connectorResourceModel, config map[string]any, diags *diag.Diagnostics) {
+	connectorType := model.ConnectorType.ValueString()
 	check, err := r.client.CheckConnectorCredentials(ctx, connectorType, config)
 	if errors.Is(err, client.ErrCheckUnsupportedType) {
 		diags.AddError(
@@ -509,7 +566,8 @@ func (r *connectorResource) validateCredentials(ctx context.Context, connectorTy
 		return
 	}
 	if err != nil {
-		diags.AddError("Error Validating Credentials", fmt.Sprintf("Could not validate credentials for connector type %q: %s", connectorType, err))
+		addAPIErrorDiagnostics(diags, "Error Validating Credentials",
+			fmt.Sprintf("Could not validate credentials for connector type %q", connectorType), err, model, configurationBody)
 		return
 	}
 	if !check.IsSuccess {

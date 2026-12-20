@@ -141,6 +141,9 @@ linters:
           - stylecheck
           - gosec
           - testpackage
+          # Test HTTP stubs encode fixed fixtures; an Encode error there
+          # cannot happen in practice and would only add noise.
+          - errchkjson
 
 issues:
   max-issues-per-linter: 0

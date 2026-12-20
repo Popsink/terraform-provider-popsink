@@ -51,7 +51,8 @@ jobs:
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: latest
+          # Pinned so a new linter release cannot break CI unannounced; bump on purpose.
+          version: v2.16.0
           args: --timeout=5m
 
   # Verify go.mod is tidy
@@ -143,3 +144,53 @@ jobs:
         run: |
           go generate ./...
           git diff --exit-code || (echo "Documentation is out of date. Please run 'go generate ./...' and commit the changes." && exit 1)
+
+  # Dry-run the release pipeline so a broken .goreleaser.yml is caught before a
+  # tag is pushed. Signing is skipped: the GPG secrets are only used on tags.
+  release-snapshot:
+    name: Release Snapshot
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: ".go-version"
+          cache: true
+
+      - name: Check goreleaser config
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          version: ~> v2
+          args: check
+
+      - name: Build snapshot release
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          version: ~> v2
+          args: release --snapshot --clean --skip=sign
+
+      - name: Verify registry artifacts
+        run: |
+          set -euo pipefail
+          missing=0
+          for platform in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64 windows_amd64; do
+            if ! ls dist/terraform-provider-popsink_*_"${platform}".zip >/dev/null 2>&1; then
+              echo "missing zip for ${platform}"
+              missing=1
+            fi
+          done
+          if ! ls dist/terraform-provider-popsink_*_SHA256SUMS >/dev/null 2>&1; then
+            echo "missing SHA256SUMS"
+            missing=1
+          fi
+          # Uploaded as <name>_<version>_manifest.json via release.extra_files.
+          if ! grep -q '"6.0"' terraform-registry-manifest.json; then
+            echo "terraform-registry-manifest.json must declare protocol 6.0"
+            missing=1
+          fi
+          exit "${missing}"

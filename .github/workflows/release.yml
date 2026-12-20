@@ -1,13 +1,11 @@
-# This GitHub action can publish assets for release when a tag is created.
-# Currently its setup to run on any tag that matches the pattern "v*" (ie. v0.1.0).
+# Publishes a signed, draft GitHub release when a `v*` tag is pushed (e.g. v0.1.0).
+# The Terraform Registry ingests the release once the draft is published.
 #
-# This uses an action (crazy-max/ghaction-import-gpg) that assumes you set your
-# private key in the `GPG_PRIVATE_KEY` secret and passphrase in the `PASSPHRASE`
-# secret. If you would rather own your own GPG handling, please fork this action
-# or use an alternative one for key handling.
-#
-# You will need to pass the `--batch` flag to `gpg` in your signing step
-# in `goreleaser` to indicate this is being used in a non-interactive mode.
+# Required repository secrets (see RELEASING.md):
+#   GPG_PRIVATE_KEY  ASCII-armored private key of the Popsink release key
+#   GPG_PASSPHRASE   its passphrase
+# The fingerprint is derived from the imported key; no GPG_FINGERPRINT secret
+# is needed.
 #
 name: release
 
@@ -39,6 +37,16 @@ jobs:
         run: |
           go mod tidy
           git diff --exit-code
+
+      - name: Check signing secrets
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          missing=0
+          [ -n "${GPG_PRIVATE_KEY}" ] || { echo "::error::GPG_PRIVATE_KEY secret is not set"; missing=1; }
+          [ -n "${GPG_PASSPHRASE}" ] || { echo "::error::GPG_PASSPHRASE secret is not set"; missing=1; }
+          [ "${missing}" -eq 0 ] || { echo "See RELEASING.md, 'One-time registry onboarding'."; exit 1; }
 
       - name: Import GPG key
         id: import_gpg

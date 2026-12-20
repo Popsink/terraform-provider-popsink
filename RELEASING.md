@@ -1,73 +1,145 @@
 # Releasing
 
-This provider is published to the [Terraform Registry](https://registry.terraform.io/)
-under the `popsink` namespace. Releases are cut by pushing a `v*` tag, which
-triggers the `release` GitHub Actions workflow (GoReleaser + GPG signing).
+This provider is published to the [Terraform Registry](https://registry.terraform.io/providers/popsink/popsink)
+as `popsink/popsink`. A release is cut by pushing a `v*` tag, which triggers the
+`release` GitHub Actions workflow (GoReleaser + GPG signing). The workflow
+creates a **draft** GitHub release; the registry only ingests it once the draft
+is published.
+
+## Who holds the key
+
+| What | Where | Owner |
+| --- | --- | --- |
+| Release GPG key (private + passphrase) | Popsink team vault, entry `terraform-provider-popsink release GPG key` | Platform team (Alexandre Colella) |
+| CI copy of the key | Repo secrets `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE` | Popsink GitHub org owners |
+| Public key | Terraform Registry, `popsink` namespace → Signing keys | Popsink GitHub org owners |
+
+Anyone with write access can cut a release (pushing a tag); only org owners
+can publish the draft and manage the key.
 
 ## One-time registry onboarding
 
-These steps are performed once, by a `popsink` GitHub organization owner.
+Performed once by a `Popsink` GitHub organization owner.
 
-1. **Generate a GPG signing key** (RSA 4096, no expiry recommended for CI):
+1. **Generate the release key** (RSA 4096, with a passphrase). Use a role
+   identity, not a personal one:
 
    ```bash
-   gpg --full-generate-key
-   gpg --armor --export-secret-keys <KEY_ID>   # private key (for the CI secret)
-   gpg --armor --export <KEY_ID>                # public key (for the registry)
+   gpg --full-generate-key      # name: Popsink Release, email: the team release address
+   gpg --list-secret-keys --keyid-format long
+   gpg --armor --export-secret-keys <KEY_ID> > private.asc
+   gpg --armor --export <KEY_ID> > public.asc
    ```
 
-2. **Add the CI secrets** to the repository (Settings → Secrets and variables → Actions):
-   - `GPG_PRIVATE_KEY` — the ASCII-armored **private** key.
-   - `GPG_PASSPHRASE` — its passphrase.
+   Store `private.asc` and the passphrase in the team vault, then delete
+   `private.asc` from disk.
 
-   The `release` workflow imports these via `crazy-max/ghaction-import-gpg` and
-   exposes `GPG_FINGERPRINT`, which GoReleaser uses to sign the checksums.
+2. **Set the CI secrets** (Settings → Secrets and variables → Actions, or):
 
-3. **Register the provider on the Terraform Registry:**
-   - Sign in to <https://registry.terraform.io/> with the `popsink` GitHub org.
-   - Publish a new provider and select this repository (the repo must be named
-     `terraform-provider-popsink`).
-   - Add the **public** GPG key under the org's signing keys.
+   ```bash
+   gh secret set GPG_PRIVATE_KEY < private.asc
+   gh secret set GPG_PASSPHRASE
+   gh secret delete GPG_FINGERPRINT   # unused: the workflow derives it from the key
+   ```
+
+   The workflow's `Check signing secrets` step fails fast if either secret is
+   missing.
+
+3. **Register the provider** on <https://registry.terraform.io/>:
+   - Sign in with GitHub and grant the registry app access to the `Popsink` org.
+   - Settings → Signing keys → add `public.asc` for the `popsink` namespace.
+   - Publish → Provider → select `Popsink/terraform-provider-popsink`.
+
+   The registry needs the repository to be public, named
+   `terraform-provider-<name>`, and to have at least one published release
+   with the artifacts listed below. It installs a webhook that picks up later
+   releases on its own.
 
 ## Cutting a release
 
 1. Update `CHANGELOG.md`: move items from `## [Unreleased]` into a new
-   `## [x.y.z]` section.
-2. Ensure `go mod tidy` is clean and `make test` passes.
-3. Tag and push:
+   `## [x.y.z] - YYYY-MM-DD` section, and merge that to `main`.
+2. Make sure `main` is green (the `Release Snapshot` CI job builds every
+   platform with GoReleaser, unsigned).
+3. Tag `main` and push:
 
    ```bash
-   git tag v0.1.0
+   git switch main && git pull
+   git tag -a v0.1.0 -m "v0.1.0"
    git push origin v0.1.0
    ```
 
-4. The `release` workflow runs GoReleaser and creates a **draft** GitHub release.
-   Review it, then publish. The Terraform Registry picks up the published
-   release automatically.
+4. Wait for the `release` workflow, then review the draft on the GitHub
+   releases page: it must hold the zips, `SHA256SUMS`, `SHA256SUMS.sig` and
+   `manifest.json`. Publish it.
+5. The registry lists the version within a few minutes. If it does not, use
+   **Resync** on the provider's registry page.
 
-## What GoReleaser produces (registry-compatible artifacts)
+### First release
 
-`.goreleaser.yml` is configured to emit exactly what the registry expects:
+Tag `v0.0.1` first to prove the pipeline end to end (secrets, signature,
+registry ingestion), then `v0.1.0` once the M1 tickets have landed. A version
+on the registry cannot be replaced: to fix a bad release, ship the next patch
+version.
 
-- `terraform-provider-popsink_<version>_<os>_<arch>.zip` — one **zip** per
-  platform (the registry requires zip for every OS, not tar.gz).
-- `terraform-provider-popsink_<version>_SHA256SUMS` — checksums.
-- `terraform-provider-popsink_<version>_SHA256SUMS.sig` — detached GPG
+## Verifying a release
+
+```hcl
+terraform {
+  required_providers {
+    popsink = {
+      source  = "popsink/popsink"
+      version = "0.0.1"
+    }
+  }
+}
+```
+
+```bash
+terraform init
+```
+
+`terraform init` must report `Installed popsink/popsink v0.0.1 (self-signed,
+key ID <KEY_ID>)` with the Popsink key ID. Check it on linux/amd64,
+linux/arm64, darwin/arm64 and windows/amd64, or check that the registry lists
+all four:
+
+```bash
+curl -s https://registry.terraform.io/v1/providers/popsink/popsink/versions \
+  | jq '.versions[] | {version, platforms: [.platforms[] | "\(.os)/\(.arch)"]}'
+```
+
+## What GoReleaser produces
+
+`.goreleaser.yml` emits what the registry expects:
+
+- `terraform-provider-popsink_<version>_<os>_<arch>.zip`: one **zip** per
+  platform (linux, darwin, windows and freebsd; amd64, arm64, and 386/arm where
+  supported).
+- `terraform-provider-popsink_<version>_SHA256SUMS`: checksums.
+- `terraform-provider-popsink_<version>_SHA256SUMS.sig`: detached GPG
   signature of the checksums.
-- `terraform-provider-popsink_<version>_manifest.json` — from
+- `terraform-provider-popsink_<version>_manifest.json`: copied from
   `terraform-registry-manifest.json`, declaring `protocol_versions: ["6.0"]`
-  (this provider is built on terraform-plugin-framework, protocol 6).
+  (terraform-plugin-framework, protocol 6).
+
+## Rotating the key
+
+1. Generate a new key and add its public half to the registry **before**
+   removing the old one (old versions stay verifiable with the old key).
+2. Replace `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`, update the vault entry.
+3. Cut a patch release to confirm signing still works.
 
 ## Documentation
 
-Docs live under `docs/` (`index.md`, `resources/*.md`, `data-sources/*.md`) with
-the front matter the Terraform Registry renders. They are currently
-**hand-maintained**: the CI `docs` job runs `go generate ./...`, but no
-`//go:generate` directive is wired yet, so that step is a no-op placeholder.
+Docs live under `docs/` (`index.md`, `resources/*.md`, `data-sources/*.md`)
+with the front matter the registry renders; the registry reads them from the
+tagged commit. They are **hand-maintained**: the CI `docs` job runs
+`go generate ./...`, but no `//go:generate` directive is wired yet, so that step
+is a no-op placeholder. Update `docs/` by hand when a schema changes, before
+tagging.
 
-Adopting [`tfplugindocs`](https://github.com/hashicorp/terraform-plugin-docs) to
-generate the docs from schema + `examples/` is an optional future enhancement.
-To wire it, add a `tools.go` pinning the module and a `//go:generate
-tfplugindocs generate` directive, then commit the generated output so the CI
-diff check passes. Until then, update the `docs/` files by hand when a
-resource's schema changes.
+Adopting [`tfplugindocs`](https://github.com/hashicorp/terraform-plugin-docs) is
+an optional future enhancement: add a `tools.go` pinning the module and a
+`//go:generate tfplugindocs generate` directive, then commit the generated
+output so the CI diff check passes.

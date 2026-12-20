@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Provider `api_key` (env `POPSINK_API_KEY`): authenticate with a control-plane
+  organization API key. The provider exchanges it for a short-lived data-plane
+  token, renews the token before it expires and after a 401, and reports a 403
+  as a missing role on the environment.
+- Provider `control_plane_url` (env `POPSINK_CONTROL_PLANE_URL`), reserved for
+  control-plane resources; defaults to the SaaS control plane.
 - `popsink_env` resource — manage environments (the foundational namespace).
 - `popsink_subscription` resource — datamodel-to-target subscriptions with
   `desired_state` (running/paused) lifecycle control.
@@ -28,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** `token` is no longer required. Set exactly one of `api_key` and
+  `token`; a configuration with both is refused. `token` is now meant for a
+  standalone data-plane with no control plane.
 - `connector_type` now accepts all data-plane connector types (28) instead of 7.
 - `json_configuration` on `popsink_connector` is marked sensitive so credentials
   are redacted from plan output and logs.

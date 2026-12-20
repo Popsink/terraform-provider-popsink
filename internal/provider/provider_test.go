@@ -1,7 +1,11 @@
 package provider
 
 import (
+	"context"
 	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/provider"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func TestNew(t *testing.T) {
@@ -32,5 +36,121 @@ func TestProviderMetadata(t *testing.T) {
 	provider := New("test")()
 	if provider == nil {
 		t.Fatal("expected provider, got nil")
+	}
+}
+
+func envFrom(m map[string]string) func(string) string {
+	return func(k string) string { return m[k] }
+}
+
+func TestResolveSettings_APIKey(t *testing.T) {
+	s, diags := resolveSettings(popsinkProviderModel{
+		BaseURL: types.StringValue("https://dp.example.com/api/"),
+		APIKey:  types.StringValue("psk_x"),
+	}, envFrom(nil))
+	if diags.HasError() {
+		t.Fatalf("unexpected diagnostics: %v", diags)
+	}
+	if s.apiKey != "psk_x" || s.token != "" {
+		t.Errorf("apiKey=%q token=%q, want the API key only", s.apiKey, s.token)
+	}
+	if s.baseURL != "https://dp.example.com/api" {
+		t.Errorf("baseURL = %q, want the trailing slash trimmed", s.baseURL)
+	}
+	if s.controlPlaneURL != defaultControlPlaneURL {
+		t.Errorf("controlPlaneURL = %q, want the SaaS default", s.controlPlaneURL)
+	}
+}
+
+func TestResolveSettings_EnvAndOverrides(t *testing.T) {
+	env := envFrom(map[string]string{
+		"POPSINK_BASE_URL":          "https://env.example.com/api",
+		"POPSINK_TOKEN":             "env-token",
+		"POPSINK_CONTROL_PLANE_URL": "https://cp.example.com/api",
+		"POPSINK_INSECURE":          "true",
+	})
+	s, diags := resolveSettings(popsinkProviderModel{
+		BaseURL:         types.StringNull(),
+		APIKey:          types.StringNull(),
+		Token:           types.StringNull(),
+		ControlPlaneURL: types.StringNull(),
+		Insecure:        types.BoolValue(false),
+	}, env)
+	if diags.HasError() {
+		t.Fatalf("unexpected diagnostics: %v", diags)
+	}
+	if s.baseURL != "https://env.example.com/api" || s.token != "env-token" || s.controlPlaneURL != "https://cp.example.com/api" {
+		t.Errorf("settings = %+v, want the environment values", s)
+	}
+	if s.insecure {
+		t.Error("insecure = true, want the provider block to override POPSINK_INSECURE")
+	}
+}
+
+func TestResolveSettings_APIKeyAndTokenConflict(t *testing.T) {
+	cases := map[string]struct {
+		config popsinkProviderModel
+		env    map[string]string
+	}{
+		"both in config": {
+			config: popsinkProviderModel{BaseURL: types.StringValue("u"), APIKey: types.StringValue("k"), Token: types.StringValue("t")},
+		},
+		"api_key in config, token in env": {
+			config: popsinkProviderModel{BaseURL: types.StringValue("u"), APIKey: types.StringValue("k")},
+			env:    map[string]string{"POPSINK_TOKEN": "t"},
+		},
+		"both in env": {
+			config: popsinkProviderModel{BaseURL: types.StringValue("u")},
+			env:    map[string]string{"POPSINK_API_KEY": "k", "POPSINK_TOKEN": "t"},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, diags := resolveSettings(tc.config, envFrom(tc.env))
+			if !diags.HasError() {
+				t.Fatal("expected a conflict error")
+			}
+			if got := diags.Errors()[0].Summary(); got != "Conflicting credentials" {
+				t.Errorf("summary = %q, want Conflicting credentials", got)
+			}
+		})
+	}
+}
+
+func TestResolveSettings_MissingCredentialsAndBaseURL(t *testing.T) {
+	_, diags := resolveSettings(popsinkProviderModel{}, envFrom(nil))
+	summaries := map[string]bool{}
+	for _, d := range diags.Errors() {
+		summaries[d.Summary()] = true
+	}
+	if !summaries["Missing Base URL"] || !summaries["Missing credentials"] {
+		t.Errorf("summaries = %v, want Missing Base URL and Missing credentials", summaries)
+	}
+}
+
+func TestResolveSettings_UnknownValue(t *testing.T) {
+	_, diags := resolveSettings(popsinkProviderModel{
+		BaseURL: types.StringValue("u"),
+		APIKey:  types.StringUnknown(),
+	}, envFrom(nil))
+	if !diags.HasError() || diags.Errors()[0].Summary() != "Unknown provider value" {
+		t.Fatalf("diags = %v, want an unknown-value error", diags)
+	}
+}
+
+func TestProviderSchema_APIKeyIsSensitive(t *testing.T) {
+	var resp provider.SchemaResponse
+	New("test")().Schema(context.Background(), provider.SchemaRequest{}, &resp)
+	for _, name := range []string{"api_key", "token"} {
+		attr, ok := resp.Schema.Attributes[name]
+		if !ok {
+			t.Fatalf("schema has no %s attribute", name)
+		}
+		if !attr.IsSensitive() {
+			t.Errorf("%s must be sensitive", name)
+		}
+	}
+	if _, ok := resp.Schema.Attributes["control_plane_url"]; !ok {
+		t.Error("schema has no control_plane_url attribute")
 	}
 }

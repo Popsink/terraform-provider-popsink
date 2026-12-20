@@ -28,7 +28,8 @@ terraform {
 
 provider "popsink" {
   # Configuration is read from environment variables:
-  # POPSINK_BASE_URL, POPSINK_TOKEN, POPSINK_INSECURE
+  # POPSINK_BASE_URL, POPSINK_API_KEY (or POPSINK_TOKEN for a standalone
+  # data-plane), POPSINK_INSECURE
 }
 ```
 
@@ -94,7 +95,7 @@ make install
 
 ```bash
 export POPSINK_BASE_URL="https://data-plane.ppsk.localhost/api"
-export POPSINK_TOKEN="your-token"
+export POPSINK_API_KEY="your-organization-api-key"  # or POPSINK_TOKEN for a standalone data-plane
 export POPSINK_INSECURE="true"  # for self-signed certificates
 
 cd examples/

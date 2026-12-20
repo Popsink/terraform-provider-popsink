@@ -22,13 +22,14 @@ func testAccPreCheck(t *testing.T) {
 	if os.Getenv("POPSINK_BASE_URL") == "" {
 		t.Fatal("POPSINK_BASE_URL must be set for acceptance tests")
 	}
-	if os.Getenv("POPSINK_TOKEN") == "" {
-		t.Fatal("POPSINK_TOKEN must be set for acceptance tests")
+	if os.Getenv("POPSINK_API_KEY") == "" && os.Getenv("POPSINK_TOKEN") == "" {
+		t.Fatal("POPSINK_API_KEY or POPSINK_TOKEN must be set for acceptance tests")
 	}
 }
 
 // accProviderConfig is an empty provider block; connectivity comes from
-// POPSINK_BASE_URL / POPSINK_TOKEN / POPSINK_INSECURE in the environment.
+// POPSINK_BASE_URL / POPSINK_API_KEY or POPSINK_TOKEN / POPSINK_INSECURE in the
+// environment.
 const accProviderConfig = `
 provider "popsink" {}
 `

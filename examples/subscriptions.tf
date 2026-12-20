@@ -1,5 +1,7 @@
 # One subscription per source table. The data-plane derives a datamodel for
 # every table a source captures (its whitelist); popsink_datamodel finds it.
+# For tens of tables, iterate over the table names instead (see the
+# popsink_subscription documentation).
 #
 # A subscription change restarts its target's worker when that worker runs,
 # never the source. The Iceberg target below sets no desired_state, so its
@@ -8,28 +10,36 @@
 
 # --- IBM i: three tables of MYLIB into Iceberg ---
 
-data "popsink_datamodel" "ibmi" {
-  for_each = toset(["ORDERS", "CUSTOMERS", "INVOICES"])
-
+data "popsink_datamodel" "ibmi_orders" {
   source_connector_id = popsink_connector.ibmi_source.id
   schema              = "MYLIB"
-  table               = each.key
+  table               = "ORDERS"
 }
 
-resource "popsink_subscription" "ibmi_to_iceberg" {
-  for_each = data.popsink_datamodel.ibmi
+data "popsink_datamodel" "ibmi_customers" {
+  source_connector_id = popsink_connector.ibmi_source.id
+  schema              = "MYLIB"
+  table               = "CUSTOMERS"
+}
 
-  name                = "ibmi-${lower(each.key)}-to-iceberg"
-  datamodel_id        = each.value.id
+data "popsink_datamodel" "ibmi_invoices" {
+  source_connector_id = popsink_connector.ibmi_source.id
+  schema              = "MYLIB"
+  table               = "INVOICES"
+}
+
+resource "popsink_subscription" "ibmi_orders" {
+  name                = "ibmi-orders-to-iceberg"
+  datamodel_id        = data.popsink_datamodel.ibmi_orders.id
   target_connector_id = popsink_connector.iceberg_target.id
 
-  # Created as <namespace>.<table>: bronze.orders, ... Left unset, the
-  # data-plane names the table after the source table.
-  target_table_name = lower(each.key)
+  # Created as <namespace>.<table>: bronze.orders. Left unset, the data-plane
+  # names the table after the source table.
+  target_table_name = "orders"
 
   # Records Iceberg refuses land in this table, beside the data.
   error_table_enabled = true
-  error_table_name    = "${lower(each.key)}_errors"
+  error_table_name    = "orders_errors"
 
   iceberg = {
     metadata_columns = true
@@ -38,31 +48,51 @@ resource "popsink_subscription" "ibmi_to_iceberg" {
   desired_state = "running"
 }
 
-# --- MongoDB: two collections into the same Iceberg target ---
-
-data "popsink_datamodel" "mongo" {
-  for_each = toset(["orders", "customers"])
-
-  source_connector_id = popsink_connector.mongo_source.id
-  table               = each.key
+resource "popsink_subscription" "ibmi_customers" {
+  name                = "ibmi-customers-to-iceberg"
+  datamodel_id        = data.popsink_datamodel.ibmi_customers.id
+  target_connector_id = popsink_connector.iceberg_target.id
+  target_table_name   = "customers"
 }
 
-resource "popsink_subscription" "mongo_to_iceberg" {
-  for_each = data.popsink_datamodel.mongo
-
-  name                = "mongo-${each.key}-to-iceberg"
-  datamodel_id        = each.value.id
+resource "popsink_subscription" "ibmi_invoices" {
+  name                = "ibmi-invoices-to-iceberg"
+  datamodel_id        = data.popsink_datamodel.ibmi_invoices.id
   target_connector_id = popsink_connector.iceberg_target.id
-  target_table_name   = "mongo_${each.key}"
+  target_table_name   = "invoices"
+}
 
-  desired_state = "running"
+# --- MongoDB: two collections into the same Iceberg target ---
+
+data "popsink_datamodel" "mongo_orders" {
+  source_connector_id = popsink_connector.mongo_source.id
+  table               = "orders"
+}
+
+data "popsink_datamodel" "mongo_customers" {
+  source_connector_id = popsink_connector.mongo_source.id
+  table               = "customers"
+}
+
+resource "popsink_subscription" "mongo_orders" {
+  name                = "mongo-orders-to-iceberg"
+  datamodel_id        = data.popsink_datamodel.mongo_orders.id
+  target_connector_id = popsink_connector.iceberg_target.id
+  target_table_name   = "mongo_orders"
+}
+
+resource "popsink_subscription" "mongo_customers" {
+  name                = "mongo-customers-to-iceberg"
+  datamodel_id        = data.popsink_datamodel.mongo_customers.id
+  target_connector_id = popsink_connector.iceberg_target.id
+  target_table_name   = "mongo_customers"
 }
 
 # --- A mapper: pick, rename and transform columns ---
 
 resource "popsink_subscription" "customers_masked" {
   name                = "ibmi-customers-masked"
-  datamodel_id        = data.popsink_datamodel.ibmi["CUSTOMERS"].id
+  datamodel_id        = data.popsink_datamodel.ibmi_customers.id
   target_connector_id = popsink_connector.iceberg_target.id
   target_table_name   = "customers_masked"
 

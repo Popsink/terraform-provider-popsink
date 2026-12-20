@@ -568,8 +568,11 @@ func refreshMapper(model *subscriptionResourceModel, sub *client.SubscriptionRea
 		}
 		configured, _ := mapperFromJSON(raw)
 		if !sameMapper(configured, stored) {
-			b, _ := json.Marshal(sub.SmtConfig)
-			model.SmtConfig = types.StringValue(string(b))
+			// Decoded from JSON a moment ago, so it encodes again; if it ever
+			// did not, keeping the configured value only hides the drift.
+			if b, err := json.Marshal(sub.SmtConfig); err == nil {
+				model.SmtConfig = types.StringValue(string(b))
+			}
 		}
 		return
 	}

@@ -26,8 +26,8 @@ func TestAccSubscriptionExamples(t *testing.T) {
 	}
 
 	const (
-		orders = `popsink_subscription.ibmi_to_iceberg["ORDERS"]`
-		mongo  = `popsink_subscription.mongo_to_iceberg["customers"]`
+		orders = "popsink_subscription.ibmi_orders"
+		mongo  = "popsink_subscription.mongo_customers"
 		masked = "popsink_subscription.customers_masked"
 	)
 
@@ -44,9 +44,9 @@ func TestAccSubscriptionExamples(t *testing.T) {
 			{
 				Config: paused,
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttrPair(`data.popsink_datamodel.ibmi["ORDERS"]`, "id", orders, "datamodel_id"),
-					resource.TestCheckResourceAttr(`data.popsink_datamodel.ibmi["ORDERS"]`, "schema", "MYLIB"),
-					resource.TestCheckResourceAttrPair(`data.popsink_datamodel.mongo["customers"]`, "id", mongo, "datamodel_id"),
+					resource.TestCheckResourceAttrPair("data.popsink_datamodel.ibmi_orders", "id", orders, "datamodel_id"),
+					resource.TestCheckResourceAttr("data.popsink_datamodel.ibmi_orders", "schema", "MYLIB"),
+					resource.TestCheckResourceAttrPair("data.popsink_datamodel.mongo_customers", "id", mongo, "datamodel_id"),
 					resource.TestCheckResourceAttrPair("popsink_connector.iceberg_target", "id", orders, "target_connector_id"),
 
 					resource.TestCheckResourceAttr(orders, "target_table_name", "orders"),
@@ -56,11 +56,11 @@ func TestAccSubscriptionExamples(t *testing.T) {
 					resource.TestCheckResourceAttr(orders, "iceberg.metadata_columns", "true"),
 					resource.TestCheckResourceAttr(orders, "desired_state", "running"),
 					resource.TestCheckResourceAttrSet(orders, "config_hash"),
-					resource.TestCheckResourceAttrSet(`popsink_subscription.ibmi_to_iceberg["CUSTOMERS"]`, "id"),
-					resource.TestCheckResourceAttrSet(`popsink_subscription.ibmi_to_iceberg["INVOICES"]`, "id"),
+					resource.TestCheckResourceAttr("popsink_subscription.ibmi_customers", "target_table_name", "customers"),
+					resource.TestCheckResourceAttr("popsink_subscription.ibmi_invoices", "target_table_name", "invoices"),
 
 					resource.TestCheckResourceAttr(mongo, "target_table_name", "mongo_customers"),
-					resource.TestCheckResourceAttrSet(`popsink_subscription.mongo_to_iceberg["orders"]`, "id"),
+					resource.TestCheckResourceAttr("popsink_subscription.mongo_orders", "target_table_name", "mongo_orders"),
 
 					resource.TestCheckResourceAttr(masked, "mapper.#", "4"),
 					resource.TestCheckResourceAttr(masked, "desired_state", "paused"),

@@ -55,7 +55,18 @@ func TestSubscriptionExamplesConfig(t *testing.T) {
 	if !strings.Contains(config, `desired_state = "stopped"`) {
 		t.Error("the IBM i worker must be stopped: its host does not exist")
 	}
-	if !strings.Contains(config, `"ORDERS", "CUSTOMERS", "INVOICES"`) || !strings.Contains(config, "MYLIB.ORDERS,MYLIB.CUSTOMERS,MYLIB.INVOICES") {
+	if !strings.Contains(config, "MYLIB.ORDERS,MYLIB.CUSTOMERS,MYLIB.INVOICES") {
 		t.Error("the IBM i source must capture the three tables the subscriptions read")
+	}
+	for _, table := range []string{"ORDERS", "CUSTOMERS", "INVOICES"} {
+		if !strings.Contains(config, `table               = "`+table+`"`) {
+			t.Errorf("examples/subscriptions.tf no longer subscribes MYLIB.%s", table)
+		}
+	}
+	// terraform-plugin-testing reads state through a shim that refuses a
+	// string index: a for_each resource fails every check, import and the
+	// final destroy of TestAccSubscriptionExamples.
+	if strings.Contains(config, "for_each") {
+		t.Error("examples/subscriptions.tf must not use for_each: the acceptance harness cannot read its state")
 	}
 }

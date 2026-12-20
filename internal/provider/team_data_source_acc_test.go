@@ -67,11 +67,15 @@ func testAccDeleteTeamOutOfBand(resourceName string) resource.TestCheckFunc {
 		if !ok {
 			return fmt.Errorf("resource %s not found in state", resourceName)
 		}
-		c := client.NewClient(
-			os.Getenv("POPSINK_BASE_URL"),
-			os.Getenv("POPSINK_TOKEN"),
-			os.Getenv("POPSINK_INSECURE") == "true",
-		)
+		baseURL := os.Getenv("POPSINK_BASE_URL")
+		insecure := os.Getenv("POPSINK_INSECURE") == "true"
+		c := client.NewClient(baseURL, os.Getenv("POPSINK_TOKEN"), insecure)
+		if apiKey := os.Getenv("POPSINK_API_KEY"); apiKey != "" {
+			var err error
+			if c, err = client.NewClientWithAPIKey(context.Background(), baseURL, apiKey, insecure); err != nil {
+				return err
+			}
+		}
 		return c.DeleteTeam(context.Background(), rs.Primary.ID)
 	}
 }

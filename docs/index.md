@@ -15,20 +15,30 @@ Use the navigation to the left to read about the available resources.
 
 ### Required
 
-- `base_url` (String) The base URL for the Popsink API. Can also be set via the `POPSINK_BASE_URL` environment variable.
-- `token` (String, Sensitive) The API token for authenticating with the Popsink API. Can also be set via the `POPSINK_TOKEN` environment variable.
+- `base_url` (String) The base URL of the data-plane API, ending in `/api`. Can also be set via the `POPSINK_BASE_URL` environment variable.
+
+One of `api_key` or `token` is also required; they conflict with each other.
 
 ### Optional
 
+- `api_key` (String, Sensitive) An organization API key issued by the control plane. Can also be set via the `POPSINK_API_KEY` environment variable. Conflicts with `token`.
+- `token` (String, Sensitive) A raw data-plane bearer token, for a standalone data-plane with no control plane. Can also be set via the `POPSINK_TOKEN` environment variable. Conflicts with `api_key`.
+- `control_plane_url` (String) The base URL of the control-plane API. Reserved for control-plane resources and not used yet. Can also be set via the `POPSINK_CONTROL_PLANE_URL` environment variable. Defaults to `https://control-plane-api.popsink.com/api`.
 - `insecure` (Boolean) Skip TLS certificate verification. Can also be set via the `POPSINK_INSECURE` environment variable. Defaults to `false`.
 
 ## Authentication
 
-The recommended way to configure the provider is using environment variables:
+### Organization API key (recommended)
+
+Create an organization API key in the control plane and give it a role on each
+environment Terraform manages: `admin` to create or change resources. The
+provider exchanges the key for a 10-minute data-plane token when it starts, and
+exchanges it again when that token expires or the data-plane answers 401, so a
+revoked key stops working within minutes.
 
 ```bash
 export POPSINK_BASE_URL="https://data-plane.example.com/api"
-export POPSINK_TOKEN="your-api-token"
+export POPSINK_API_KEY="your-organization-api-key"
 export POPSINK_INSECURE="true"  # optional, for self-signed certificates
 ```
 
@@ -43,10 +53,29 @@ You can also configure the provider directly:
 ```hcl
 provider "popsink" {
   base_url = "https://data-plane.example.com/api"
+  api_key  = var.popsink_api_key
+}
+```
+
+A request the key has no role for fails with a 403 that says so.
+
+API key login needs a self-hosted data-plane attached to a control plane.
+
+### Data-plane token (standalone data-plane)
+
+For a data-plane that does not report to a control plane, set a data-plane
+bearer token instead:
+
+```hcl
+provider "popsink" {
+  base_url = "https://data-plane.example.com/api"
   token    = var.popsink_token
   insecure = true
 }
 ```
+
+Set `token` or `POPSINK_TOKEN` only when no API key is set: the provider refuses
+a configuration that has both.
 
 ## Resources
 

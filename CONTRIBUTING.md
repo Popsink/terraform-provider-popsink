@@ -22,7 +22,7 @@ Point the provider at a data-plane you can safely write to and run `make testacc
 
 ```bash
 export POPSINK_BASE_URL="https://data-plane.example.com/api"
-export POPSINK_TOKEN="…"
+export POPSINK_API_KEY="…"      # or POPSINK_TOKEN="…" for a standalone data-plane
 export POPSINK_INSECURE="true"   # only for self-signed certs
 
 make testacc                     # all acceptance tests
@@ -39,7 +39,7 @@ are **skipped** unless you provide it:
 
 The self-contained tests (`popsink_team`, `popsink_connector`, `popsink_env`,
 and the `popsink_team` data source, plus a 404-removal/"disappears" test) run
-with just `POPSINK_BASE_URL` / `POPSINK_TOKEN`.
+with just `POPSINK_BASE_URL` and `POPSINK_API_KEY` (or `POPSINK_TOKEN`).
 
 ### CI
 

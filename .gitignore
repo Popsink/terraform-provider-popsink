@@ -89,3 +89,6 @@ dist/
 *.swp
 *.bak
 *~
+
+# Release GPG key exports (scripts/release.sh keygen) - never commit
+release-key-*/

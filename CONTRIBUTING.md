@@ -94,6 +94,6 @@ list mirrors the data-plane `ConnectorType` enum
    data-plane#2530 (publish a versioned OpenAPI spec). Once that ships, replace
    the hand-maintained list + opt-in check with generation in CI.
 
-When you add a type, also add a per-type `json_configuration` example to
+When you add a type, also add a per-type `configuration` example to
 `docs/resources/connector.md` and `examples/connectors.tf` where the shape is
 non-trivial (SaaS/token sources can share the existing HubSpot example).

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/popsink/terraform-provider-popsink/internal/client"
 )
 
@@ -23,7 +24,7 @@ func TestValidateCredentials(t *testing.T) {
 		defer server.Close()
 
 		var diags diag.Diagnostics
-		newConnectorResourceWithServer(server.URL).validateCredentials(context.Background(), "POSTGRES_SOURCE", map[string]any{}, &diags)
+		newConnectorResourceWithServer(server.URL).validateCredentials(context.Background(), connectorModel("POSTGRES_SOURCE"), map[string]any{}, &diags)
 		if diags.HasError() {
 			t.Errorf("expected no diagnostics, got %v", diags)
 		}
@@ -36,7 +37,7 @@ func TestValidateCredentials(t *testing.T) {
 		defer server.Close()
 
 		var diags diag.Diagnostics
-		newConnectorResourceWithServer(server.URL).validateCredentials(context.Background(), "POSTGRES_SOURCE", map[string]any{}, &diags)
+		newConnectorResourceWithServer(server.URL).validateCredentials(context.Background(), connectorModel("POSTGRES_SOURCE"), map[string]any{}, &diags)
 		if !diags.HasError() {
 			t.Fatal("expected an error diagnostic")
 		}
@@ -52,7 +53,7 @@ func TestValidateCredentials(t *testing.T) {
 		defer server.Close()
 
 		var diags diag.Diagnostics
-		newConnectorResourceWithServer(server.URL).validateCredentials(context.Background(), "KAFKA_TARGET", map[string]any{}, &diags)
+		newConnectorResourceWithServer(server.URL).validateCredentials(context.Background(), connectorModel("KAFKA_TARGET"), map[string]any{}, &diags)
 		if !diags.HasError() {
 			t.Fatal("expected an error diagnostic")
 		}
@@ -60,4 +61,13 @@ func TestValidateCredentials(t *testing.T) {
 			t.Errorf("unexpected summary: %q", got)
 		}
 	})
+}
+
+func connectorModel(connectorType string) *connectorResourceModel {
+	return &connectorResourceModel{
+		ConnectorType:          types.StringValue(connectorType),
+		JsonConfiguration:      types.StringNull(),
+		Configuration:          types.DynamicNull(),
+		SensitiveConfiguration: types.MapNull(types.StringType),
+	}
 }

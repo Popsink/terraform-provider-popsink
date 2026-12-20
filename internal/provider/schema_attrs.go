@@ -7,6 +7,7 @@ package provider
 // cannot reference constants — so these constants intentionally cover only the
 // non-tag occurrences.
 const (
-	attrTeamID       = "team_id"
-	attrDesiredState = "desired_state"
+	attrTeamID        = "team_id"
+	attrDesiredState  = "desired_state"
+	attrConnectorType = "connector_type"
 )

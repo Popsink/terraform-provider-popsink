@@ -45,6 +45,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   publishing.
 - Acceptance test suite (`TestAcc*`, gated on `TF_ACC=1`) exercising resources
   and data sources against a real data-plane, with contributor docs.
+- `popsink_datamodel` data source: the datamodel a source connector derived
+  for a table or MongoDB collection, by `source_connector_id`, `table` and
+  optional `schema`, to give a subscription its `datamodel_id`.
+- `mapper` blocks on `popsink_subscription`: one per destination column, with
+  its source `path`, `static` value or `concatenate`d parts and its
+  transformation (`cast`, `hash_method`, `encrypt_method`). A mapper changed
+  outside Terraform shows in the plan.
+- `iceberg` on `popsink_subscription`: metadata columns, format version,
+  partition spec and table properties of an Iceberg target's table.
+- Examples and an acceptance test subscribing three IBM i tables and two
+  MongoDB collections to one Iceberg target.
 
 ### Changed
 
@@ -56,14 +67,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `json_configuration` on `popsink_connector` is marked sensitive so credentials
   are redacted from plan output and logs.
 
+- `smt_config` on `popsink_subscription` is now the raw-JSON escape hatch for
+  the mapper: a list of mapper columns (`key`, `path`, ...), compared with what
+  the data-plane stores. It conflicts with `mapper` blocks.
+- `target_table_name` on `popsink_subscription` left unset is named by the
+  data-plane after the source table, instead of being sent empty.
+- `popsink_subscription` no longer calls start or pause when the subscription
+  is already in its `desired_state`, and sends `error_table_target_id` and
+  `iceberg` in one update after the create: each call restarts a running target.
+
 ### Fixed
 
+- A `target_table_name`, `error_table_name` or `error_table_target_id` the
+  data-plane rewrites is reported naming both spellings, instead of
+  "Provider produced inconsistent result after apply".
+- Starting or pausing a `popsink_subscription` no longer fails with an
+  inconsistent `status`.
+- A `popsink_subscription` whose follow-up update fails after its creation is
+  kept in state (tainted) instead of being left behind on the data-plane.
 - Changing `desired_state` on an existing `popsink_connector` no longer fails
   with "Provider produced inconsistent result after apply": `status` and
   `items_count` are now unknown in the plan of an update.
 
 ### Deprecated
 
+- `backfill` on `popsink_subscription`: the data-plane ignores it since #5284
+  and the provider no longer sends it.
 - `json_configuration` on `popsink_connector`: use `configuration` and
   `sensitive_configuration`. It keeps working; exactly one of `configuration`
   and `json_configuration` may be set.

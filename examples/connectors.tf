@@ -57,7 +57,7 @@ resource "popsink_connector" "ibmi_source" {
     # The libraries to capture: a list, even for one.
     schemas = ["MYLIB"]
     # Comma-separated tables of those libraries; empty captures none until tables are added.
-    whitelist        = "MYLIB.ORDERS,MYLIB.CUSTOMERS"
+    whitelist        = "MYLIB.ORDERS,MYLIB.CUSTOMERS,MYLIB.INVOICES"
     incremental_load = true
   }
 

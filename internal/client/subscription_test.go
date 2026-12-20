@@ -151,3 +151,38 @@ func TestSubscriptionLifecycle(t *testing.T) {
 		})
 	}
 }
+
+// TestSubscriptionUpdateBody checks the PATCH body: an empty mapper is sent as
+// [] (clearing it) and unset fields are omitted.
+func TestSubscriptionUpdateBody(t *testing.T) {
+	empty := []map[string]any{}
+	raw, err := json.Marshal(&SubscriptionUpdate{MapperConfig: &empty})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != `{"mapper_config":[]}` {
+		t.Errorf("unexpected body %s", raw)
+	}
+	if !(&SubscriptionUpdate{}).IsEmpty() || (&SubscriptionUpdate{MapperConfig: &empty}).IsEmpty() {
+		t.Error("IsEmpty is wrong")
+	}
+
+	on := true
+	raw, _ = json.Marshal(&SubscriptionUpdate{Iceberg: &IcebergOptions{MetadataColumns: &on}})
+	if string(raw) != `{"iceberg":{"metadata_columns":true,"partition_spec":null,"table_properties":null}}` {
+		t.Errorf("unexpected iceberg body %s", raw)
+	}
+}
+
+// TestSubscriptionCreateBody checks that backfill is no longer sent and that
+// an unset target table is left to the data-plane.
+func TestSubscriptionCreateBody(t *testing.T) {
+	raw, err := json.Marshal(&SubscriptionCreate{Name: "n", DatamodelID: "dm", TargetConnectorID: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"name":"n","datamodel_id":"dm","target_connector_id":"t","error_table_enabled":false,"error_table_name":""}`
+	if string(raw) != want {
+		t.Errorf("unexpected body\n got %s\nwant %s", raw, want)
+	}
+}

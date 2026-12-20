@@ -71,3 +71,30 @@ func TestDataModelStartStop(t *testing.T) {
 		})
 	}
 }
+
+func TestListDataModelsWalksPagesScopedToSourceAndEnv(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/datamodels/" {
+			t.Errorf("expected /datamodels/, got %s", r.URL.Path)
+		}
+		q := r.URL.Query()
+		if q.Get("env") != "env-1" || q.Get("source_connector_id") != "src-1" {
+			t.Errorf("expected env and source_connector_id filters, got %s", r.URL.RawQuery)
+		}
+		schema, orders, customers := "MYLIB", "ORDERS", "CUSTOMERS"
+		items := []DataModelSummary{{ID: "dm-1", SourceSchema: &schema, SourceTable: &orders}}
+		if q.Get("page") == "2" {
+			items = []DataModelSummary{{ID: "dm-2", SourceSchema: &schema, SourceTable: &customers}}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"items": items, "pages": 2})
+	}))
+	defer server.Close()
+
+	dms, err := NewClient(server.URL, "tok", false).ListDataModels(context.Background(), "env-1", "src-1")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(dms) != 2 || dms[0].ID != "dm-1" || dms[1].ID != "dm-2" || *dms[1].SourceTable != "CUSTOMERS" {
+		t.Fatalf("unexpected datamodels: %+v", dms)
+	}
+}

@@ -40,6 +40,7 @@ func TestDataSourceMetadata(t *testing.T) {
 		"connector": {NewConnectorDataSource(), "popsink_connector"},
 		"env":       {NewEnvDataSource(), "popsink_env"},
 		"pipeline":  {NewPipelineDataSource(), "popsink_pipeline"},
+		"datamodel": {NewDatamodelDataSource(), "popsink_datamodel"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

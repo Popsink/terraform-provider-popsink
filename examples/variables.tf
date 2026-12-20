@@ -75,12 +75,6 @@ variable "broker_password" {
   default     = "default"
 }
 
-variable "datamodel_id" {
-  description = "ID of the datamodel the example subscription reads from"
-  type        = string
-  default     = "00000000-0000-0000-0000-000000000000"
-}
-
 variable "owner_user_id" {
   description = "User ID to add to the example team as an owner"
   type        = string

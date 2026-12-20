@@ -30,12 +30,12 @@ func TestParseSmtConfig(t *testing.T) {
 	if out, err := parseSmtConfig(types.StringValue("")); err != nil || out != nil {
 		t.Errorf("expected (nil,nil) for empty, got (%v,%v)", out, err)
 	}
-	// Valid JSON array.
-	out, err := parseSmtConfig(types.StringValue(`[{"function":"cast","column":"id"}]`))
+	// Valid JSON array of mapper columns.
+	out, err := parseSmtConfig(types.StringValue(`[{"key":"id","path":"ID","cast":"long"}]`))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(out) != 1 || out[0]["function"] != "cast" {
+	if len(out) != 1 || out[0]["cast"] != "long" {
 		t.Errorf("unexpected parse result: %v", out)
 	}
 	// Invalid JSON -> error.
@@ -64,7 +64,7 @@ func TestMapToStateDerivesDesiredStateFromEnabled(t *testing.T) {
 	running := base
 	running.Enabled = true
 	model := &subscriptionResourceModel{SmtConfig: types.StringValue(`[{"a":1}]`)}
-	r.mapToState(model, &running)
+	r.mapToState(model, &running, false)
 	if model.DesiredState.ValueString() != desiredStateRunning {
 		t.Errorf("expected desired_state running, got %s", model.DesiredState.ValueString())
 	}
@@ -78,7 +78,7 @@ func TestMapToStateDerivesDesiredStateFromEnabled(t *testing.T) {
 	paused := base
 	paused.Enabled = false
 	model2 := &subscriptionResourceModel{}
-	r.mapToState(model2, &paused)
+	r.mapToState(model2, &paused, false)
 	if model2.DesiredState.ValueString() != desiredStatePaused {
 		t.Errorf("expected desired_state paused, got %s", model2.DesiredState.ValueString())
 	}

@@ -32,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   secrets in a sensitive map merged in at the top level. Examples for IBM i,
   MongoDB and Iceberg (REST catalog such as Snowflake Open Catalog, static ADLS
   service-principal storage), applied by the acceptance suite.
+- Connector secrets without state: `sensitive_configuration_wo` (write-only,
+  Terraform 1.11+, rotated by bumping `sensitive_configuration_wo_version`) and
+  `secret_refs` (Kubernetes Secret references sent as `valueFrom`, so no secret
+  goes through Terraform), beside `sensitive_configuration`. Examples for each.
 - A configuration the data-plane refuses (HTTP 422) is reported on the
   configuration attribute, naming the refused field, on create, update and
   `validate_credentials`.

@@ -65,9 +65,11 @@ func TestValidateCredentials(t *testing.T) {
 
 func connectorModel(connectorType string) *connectorResourceModel {
 	return &connectorResourceModel{
-		ConnectorType:          types.StringValue(connectorType),
-		JsonConfiguration:      types.StringNull(),
-		Configuration:          types.DynamicNull(),
-		SensitiveConfiguration: types.MapNull(types.StringType),
+		ConnectorType:            types.StringValue(connectorType),
+		JsonConfiguration:        types.StringNull(),
+		Configuration:            types.DynamicNull(),
+		SensitiveConfiguration:   types.MapNull(types.StringType),
+		SensitiveConfigurationWO: types.MapNull(types.StringType),
+		SecretRefs:               types.MapNull(types.ObjectType{AttrTypes: secretRefAttrTypes}),
 	}
 }

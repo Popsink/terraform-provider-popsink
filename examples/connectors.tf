@@ -69,6 +69,53 @@ resource "popsink_connector" "ibmi_source" {
   state_timeout = "10m"
 }
 
+# The same IBM i source, with its password write-only (Terraform 1.11+): sent
+# to the data-plane, never stored in the plan or the state. Terraform cannot
+# see a change to a write-only value, so bump the version to rotate it.
+resource "popsink_connector" "ibmi_source_write_only" {
+  name           = "ibmi-source-write-only"
+  connector_type = "IBMI_SOURCE"
+  team_id        = popsink_team.example.id
+
+  configuration = {
+    host             = "ibmi.example.com"
+    port             = 446
+    user             = "POPSINK"
+    schemas          = ["MYLIB"]
+    whitelist        = "MYLIB.ORDERS,MYLIB.CUSTOMERS"
+    incremental_load = true
+  }
+
+  sensitive_configuration_wo = {
+    password = var.ibmi_password
+  }
+  sensitive_configuration_wo_version = 1
+}
+
+# The same IBM i source, with its password read from a Kubernetes Secret in
+# the connector worker's namespace (for example one the Azure Key Vault CSI
+# driver or External Secrets keeps in sync). The value never goes through
+# Terraform or the Popsink API: the data-plane only checks that the secret and
+# the key exist, and the kubelet resolves the value on the worker pod.
+resource "popsink_connector" "ibmi_source_secret_ref" {
+  name           = "ibmi-source-secret-ref"
+  connector_type = "IBMI_SOURCE"
+  team_id        = popsink_team.example.id
+
+  configuration = {
+    host             = "ibmi.example.com"
+    port             = 446
+    user             = "POPSINK"
+    schemas          = ["MYLIB"]
+    whitelist        = "MYLIB.ORDERS,MYLIB.CUSTOMERS"
+    incremental_load = true
+  }
+
+  secret_refs = {
+    password = { name = "ibmi-credentials", key = "password" }
+  }
+}
+
 resource "popsink_connector" "mongo_source" {
   name           = "mongo-source"
   connector_type = "MONGO_SOURCE"

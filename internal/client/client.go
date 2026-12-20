@@ -206,7 +206,9 @@ func (c *Client) send(ctx context.Context, method, path string, jsonData []byte,
 	return resp, nil
 }
 
-// checkResponse checks the API response for errors
+// checkResponse checks the API response for errors. The error names the
+// request (method and path) and carries the response body verbatim, so a
+// failing acceptance run shows what the data-plane actually answered.
 func checkResponse(resp *http.Response) error {
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return nil
@@ -215,11 +217,16 @@ func checkResponse(resp *http.Response) error {
 	bodyBytes, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 
-	if resp.StatusCode == http.StatusForbidden {
-		return fmt.Errorf("API request failed with status 403 (forbidden): %s. The provider's credentials "+
-			"have no permission for this operation: with an organization API key, give the key a role on "+
-			"the environment (admin to create or change resources)", string(bodyBytes))
+	request := "API request"
+	if req := resp.Request; req != nil && req.URL != nil {
+		request = fmt.Sprintf("API request %s %s", req.Method, req.URL.RequestURI())
 	}
 
-	return fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(bodyBytes))
+	if resp.StatusCode == http.StatusForbidden {
+		return fmt.Errorf("%s failed with status 403 (forbidden): %s. The provider's credentials "+
+			"have no permission for this operation: with an organization API key, give the key a role on "+
+			"the environment (admin to create or change resources)", request, string(bodyBytes))
+	}
+
+	return fmt.Errorf("%s failed with status %d: %s", request, resp.StatusCode, string(bodyBytes))
 }

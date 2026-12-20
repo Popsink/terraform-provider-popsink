@@ -10,14 +10,17 @@ import (
 // TestAccConnectorResource covers create + import + idempotency (which exercises
 // the json_configuration diff-suppression path) against a live data-plane.
 func TestAccConnectorResource(t *testing.T) {
+	name := accName("conn")
+	team := accName("conn-team")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckTeamsAndConnectorsDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccConnectorConfig("tf-acc-conn", "orders"),
+				Config: testAccConnectorConfig(team, name, "orders"),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("popsink_connector.test", "name", "tf-acc-conn"),
+					resource.TestCheckResourceAttr("popsink_connector.test", "name", name),
 					resource.TestCheckResourceAttr("popsink_connector.test", "connector_type", "KAFKA_SOURCE"),
 					resource.TestCheckResourceAttrSet("popsink_connector.test", "id"),
 					resource.TestCheckResourceAttrSet("popsink_connector.test", "status"),
@@ -26,7 +29,7 @@ func TestAccConnectorResource(t *testing.T) {
 			{
 				// Re-applying the identical config must produce no diff; this
 				// exercises Read's json_configuration diff-suppression.
-				Config:   testAccConnectorConfig("tf-acc-conn", "orders"),
+				Config:   testAccConnectorConfig(team, name, "orders"),
 				PlanOnly: true,
 			},
 			{
@@ -42,13 +45,14 @@ func TestAccConnectorResource(t *testing.T) {
 	})
 }
 
-func testAccConnectorConfig(name, topic string) string {
+func testAccConnectorConfig(team, name, topic string) string {
 	return fmt.Sprintf(`
 %s
 
 resource "popsink_team" "test" {
-  name        = "tf-acc-conn-team"
+  name        = %q
   description = "acceptance test team"
+  env_id      = %q
 }
 
 resource "popsink_connector" "test" {
@@ -61,5 +65,5 @@ resource "popsink_connector" "test" {
     topic             = %q
   })
 }
-`, accProviderConfig, name, topic)
+`, accProviderConfig, team, accEnvID(), name, topic)
 }

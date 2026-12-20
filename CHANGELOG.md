@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   organization API key. The provider exchanges it for a short-lived data-plane
   token, renews the token before it expires and after a 401, and reports a 403
   as a missing role on the environment.
+- API errors now name the request (method and path) next to the status and
+  the response body, e.g. `API request POST /api/teams/ failed with status 422`.
 - Provider `control_plane_url` (env `POPSINK_CONTROL_PLANE_URL`), reserved for
   control-plane resources; defaults to the SaaS control plane.
 - `popsink_env` resource — manage environments (the foundational namespace).

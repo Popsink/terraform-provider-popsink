@@ -16,14 +16,16 @@ func TestAccTeamMemberResource(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckDestroyed("popsink_team", teamExists),
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`
 %s
 
 resource "popsink_team" "test" {
-  name        = "tf-acc-member-team"
+  name        = %q
   description = "acceptance membership team"
+  env_id      = %q
 }
 
 resource "popsink_team_member" "test" {
@@ -31,7 +33,7 @@ resource "popsink_team_member" "test" {
   user_id = %q
   role    = "member"
 }
-`, accProviderConfig, userID),
+`, accProviderConfig, accName("member-team"), accEnvID(), userID),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("popsink_team_member.test", "user_id", userID),
 					resource.TestCheckResourceAttr("popsink_team_member.test", "role", "member"),
@@ -62,6 +64,7 @@ resource "popsink_team_member" "test" {
 func TestAccSubscriptionResource(t *testing.T) {
 	datamodelID := requireEnv(t, "POPSINK_TEST_DATAMODEL_ID")
 	targetID := requireEnv(t, "POPSINK_TEST_TARGET_CONNECTOR_ID")
+	name := accName("subscription")
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
@@ -72,14 +75,14 @@ func TestAccSubscriptionResource(t *testing.T) {
 %s
 
 resource "popsink_subscription" "test" {
-  name                = "tf-acc-subscription"
+  name                = %q
   datamodel_id        = %q
   target_connector_id = %q
   desired_state       = "paused"
 }
-`, accProviderConfig, datamodelID, targetID),
+`, accProviderConfig, name, datamodelID, targetID),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("popsink_subscription.test", "name", "tf-acc-subscription"),
+					resource.TestCheckResourceAttr("popsink_subscription.test", "name", name),
 					resource.TestCheckResourceAttr("popsink_subscription.test", "desired_state", "paused"),
 					resource.TestCheckResourceAttrSet("popsink_subscription.test", "config_hash"),
 				),

@@ -18,16 +18,26 @@ hermetic.
 
 ### Running locally
 
-Point the provider at a data-plane you can safely write to and run `make testacc`:
+Point the provider at a data-plane you can safely write to, and at an
+environment on it that is dedicated to the tests, then run `make testacc`:
 
 ```bash
-export POPSINK_BASE_URL="https://data-plane.example.com/api"
-export POPSINK_API_KEY="…"      # or POPSINK_TOKEN="…" for a standalone data-plane
-export POPSINK_INSECURE="true"   # only for self-signed certs
+export POPSINK_BASE_URL="https://data-plane.example.com/api"  # the API is mounted under /api
+export POPSINK_API_KEY="…"              # org API key with a role on the test environment
+                                        # (or POPSINK_TOKEN="…" for a standalone data-plane)
+export POPSINK_TEST_ENV_ID="…"          # the test environment's id
+export POPSINK_INSECURE="true"          # only for self-signed certs
 
-make testacc                     # all acceptance tests
+make testacc                         # all acceptance tests
 make testacc T=TestAccTeamResource   # a single test
 ```
+
+Every object a test creates is named `tf-acc-<kind>-<random>`, lives in the
+test environment, and is destroyed at the end of the test; `CheckDestroy`
+fails the test if the data-plane still returns it. A run that crashes or is
+cancelled can still leave objects behind: `make sweep` deletes every
+connector, team and environment named `tf-acc-*` (and never the test
+environment itself).
 
 Some tests need a pre-existing object the API cannot create from Terraform and
 are **skipped** unless you provide it:
@@ -37,22 +47,24 @@ are **skipped** unless you provide it:
 | `POPSINK_TEST_USER_ID` | `TestAccTeamMemberResource` (a user to add to a team) |
 | `POPSINK_TEST_DATAMODEL_ID` + `POPSINK_TEST_TARGET_CONNECTOR_ID` | `TestAccSubscriptionResource` |
 
-The self-contained tests (`popsink_team`, `popsink_connector`, `popsink_env`,
-and the `popsink_team` data source, plus a 404-removal/"disappears" test) run
-with just `POPSINK_BASE_URL` and `POPSINK_API_KEY` (or `POPSINK_TOKEN`).
+When a call to the API fails, the error names the request and carries the
+response body verbatim (`API request POST /api/teams/ failed with status 422:
+{...}`), so a failing run shows what the data-plane answered.
 
 ### CI
 
-Acceptance tests are **not** part of the fast unit CI. They run weekly and on
-demand from `.github/workflows/acceptance.yml`, against a staging data-plane
-whose credentials live in the repository secrets `POPSINK_BASE_URL` and
-`POPSINK_TOKEN`.
+`.github/workflows/acceptance.yml` runs the suite against the **demo
+data-plane**, in a test environment dedicated to it, on every pull request
+that touches `internal/`, `go.mod` or `go.sum`, on every push to `main`,
+nightly, and on demand. Runs are serialized (they share the environment), and
+each ends with `make sweep`.
 
-Those secrets are optional: when either is missing the workflow reports a notice
-and stops, so a repository without a staging data-plane does not get a failing
-scheduled run every Monday. Running it manually (`workflow_dispatch`) with the
-secrets missing fails instead — a manual run is an explicit request to exercise
-a live data-plane, and silently doing nothing would be misleading.
+The repository secrets are `POPSINK_BASE_URL`, `POPSINK_API_KEY` (an
+organization API key with a role on the test environment) and
+`POPSINK_TEST_ENV_ID`, plus the optional ids in the table above. On `main`
+(push, nightly, manual run) a missing secret fails the run. A pull request
+without them, from a fork or Dependabot, which GitHub gives no secrets, gets a
+notice and skips.
 
 ## Keeping `connector_type` in sync
 

@@ -55,6 +55,11 @@ testacc:
 		-timeout 120m \
 		-count=1
 
+# Delete tf-acc-* leftovers of crashed or cancelled acceptance runs. Needs the
+# same POPSINK_* variables as testacc. The region -sweep wants is unused.
+sweep:
+	CGO_ENABLED=0 go test ./internal/provider -v -sweep=default -timeout 30m
+
 docs:
 	go generate ./...
 
@@ -69,4 +74,4 @@ clean:
 	rm -f coverage.txt
 	go clean -testcache
 
-.PHONY: build install fmt lint test testacc docs check-connector-types clean
+.PHONY: build install fmt lint test testacc sweep docs check-connector-types clean

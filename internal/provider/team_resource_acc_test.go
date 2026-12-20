@@ -9,10 +9,11 @@ import (
 
 // TestAccTeamResource covers create, update (in place), import, and read-back.
 func TestAccTeamResource(t *testing.T) {
-	name := "tf-acc-team"
+	name := accName("team")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckDestroyed("popsink_team", teamExists),
 		Steps: []resource.TestStep{
 			{
 				Config: testAccTeamConfig(name, "initial description"),
@@ -20,6 +21,7 @@ func TestAccTeamResource(t *testing.T) {
 					resource.TestCheckResourceAttr("popsink_team.test", "name", name),
 					resource.TestCheckResourceAttr("popsink_team.test", "description", "initial description"),
 					resource.TestCheckResourceAttrSet("popsink_team.test", "id"),
+					resource.TestCheckResourceAttr("popsink_team.test", "env_id", accEnvID()),
 				),
 			},
 			{
@@ -42,6 +44,7 @@ func testAccTeamConfig(name, description string) string {
 resource "popsink_team" "test" {
   name        = %q
   description = %q
+  env_id      = %q
 }
-`, accProviderConfig, name, description)
+`, accProviderConfig, name, description, accEnvID())
 }

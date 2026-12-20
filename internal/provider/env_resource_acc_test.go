@@ -10,14 +10,16 @@ import (
 // TestAccEnvResource covers create + import for an environment with a plaintext
 // broker configuration.
 func TestAccEnvResource(t *testing.T) {
+	name := accName("env")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckDestroyed("popsink_env", envExists),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccEnvConfig("tf-acc-env"),
+				Config: testAccEnvConfig(name),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("popsink_env.test", "name", "tf-acc-env"),
+					resource.TestCheckResourceAttr("popsink_env.test", "name", name),
 					resource.TestCheckResourceAttrSet("popsink_env.test", "id"),
 					resource.TestCheckResourceAttr("popsink_env.test", "retention_configuration.bootstrap_server", "kafka.internal:9092"),
 				),

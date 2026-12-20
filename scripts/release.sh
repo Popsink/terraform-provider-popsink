@@ -178,7 +178,8 @@ cmd_tag() {
   local sha
   sha="$(git rev-parse origin/main)"
   local ci
-  ci="$(gh run list --repo "${REPO}" --workflow test.yml --commit "${sha}" -L1 --json conclusion -q '.[0].conclusion' || true)"
+  ci="$(gh run list --repo "${REPO}" --workflow test.yml --commit "${sha}" -L1 \
+    --json status,conclusion -q '.[0] | if . == null then "not found" elif .status != "completed" then .status else .conclusion end' || true)"
   [ "${ci}" = "success" ] || warn "the test workflow on origin/main (${sha:0:7}) is '${ci:-not found}', not success"
 
   confirm "Tag origin/main (${sha:0:7}) as ${version} and push it? This starts the release workflow." \
@@ -221,6 +222,14 @@ cmd_publish() {
   done
   [ "${missing}" -eq 0 ] || die "the release is incomplete; do not publish it"
   ok "all registry artifacts are attached"
+
+  # The registry rejects a version whose manifest is not in the signed SHA256SUMS.
+  if ! gh release download "${version}" --repo "${REPO}" \
+      -p "terraform-provider-popsink_${v}_SHA256SUMS" -O - \
+      | grep -q "terraform-provider-popsink_${v}_manifest.json\$"; then
+    die "SHA256SUMS does not list the manifest.json; the registry would reject ${version}"
+  fi
+  ok "SHA256SUMS covers the manifest"
 
   if [ "$(echo "${assets}" | head -1)" != "true" ]; then
     ok "${version} is already published"

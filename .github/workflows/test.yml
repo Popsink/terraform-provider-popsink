@@ -187,6 +187,10 @@ jobs:
           if ! ls dist/terraform-provider-popsink_*_SHA256SUMS >/dev/null 2>&1; then
             echo "missing SHA256SUMS"
             missing=1
+          elif ! grep -q '_manifest\.json$' dist/terraform-provider-popsink_*_SHA256SUMS; then
+            # The registry rejects a version whose manifest is not checksummed.
+            echo "SHA256SUMS does not list the manifest.json"
+            missing=1
           fi
           # Uploaded as <name>_<version>_manifest.json via release.extra_files.
           if ! grep -q '"6.0"' terraform-registry-manifest.json; then

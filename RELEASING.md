@@ -24,9 +24,12 @@ registry stays a browser step; the script pauses for it.
 
 | What | Where | Owner |
 | --- | --- | --- |
-| Release GPG key (private + passphrase) | Popsink team vault, entry `terraform-provider-popsink release GPG key` | Platform team (Alexandre Colella) |
+| Release GPG key (private + passphrase) | Bitwarden, entry `terraform-provider-popsink release GPG key` | Platform team (Alexandre Colella) |
 | CI copy of the key | Repo secrets `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE` | Popsink GitHub org owners |
 | Public key | Terraform Registry, `popsink` namespace → Signing keys | Popsink GitHub org owners |
+
+Current key: `Popsink Release <support@popsink.com>`, RSA 4096, no expiry,
+fingerprint `1C5700F0A435F57209565F000AC925D5E661881D` (created 2026-12-20).
 
 Anyone with write access can cut a release (pushing a tag); only org owners
 can publish the draft and manage the key.

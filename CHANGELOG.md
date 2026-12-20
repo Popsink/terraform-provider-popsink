@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Guide: getting started with a self-hosted data-plane on AKS
+  (`docs/guides/self-hosted-aks.md`), with a complete configuration in
+  `examples/self-hosted-aks/`: API key, `base_url`, credentials from Azure Key
+  Vault through External Secrets (`secret_refs`) or write-only, IBM i and
+  MongoDB into Iceberg on Snowflake Open Catalog and ADLS, start/stop, what
+  `terraform destroy` keeps, and troubleshooting.
+
 - Provider `api_key` (env `POPSINK_API_KEY`): authenticate with a control-plane
   organization API key. The provider exchanges it for a short-lived data-plane
   token, renews the token before it expires and after a 401, and reports a 403

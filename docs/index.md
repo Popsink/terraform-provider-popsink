@@ -77,6 +77,12 @@ provider "popsink" {
 Set `token` or `POPSINK_TOKEN` only when no API key is set: the provider refuses
 a configuration that has both.
 
+## Guides
+
+- [Getting started: a self-hosted data-plane on AKS](guides/self-hosted-aks.md) -
+  from an API key to an IBM i and MongoDB replication into Iceberg, with
+  credentials in Azure Key Vault
+
 ## Resources
 
 - [popsink_team](resources/team.md) - Manage Popsink teams

@@ -72,6 +72,7 @@ resource "popsink_connector" "kafka_source" {
 - **Data sources**: See [docs/data-sources/](./docs/data-sources/) for looking up existing resources by name
   - `popsink_env`, `popsink_team`, `popsink_connector`, `popsink_pipeline`
 
+- **Guides**: [Getting started: a self-hosted data-plane on AKS](./docs/guides/self-hosted-aks.md), with its complete configuration in [examples/self-hosted-aks/](./examples/self-hosted-aks/)
 - **Examples**: See [examples/](./examples/) for complete working configurations (environments + teams + connectors + subscriptions)
 
 ## Development

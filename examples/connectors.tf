@@ -94,7 +94,9 @@ resource "popsink_connector" "ibmi_source_write_only" {
 
 # The same IBM i source, with its password read from a Kubernetes Secret in
 # the connector worker's namespace (for example one the Azure Key Vault CSI
-# driver or External Secrets keeps in sync). The value never goes through
+# driver or External Secrets keeps in sync), labelled
+# popsink.io/connector-secret=true and popsink.io/team.<team-id>=true. The
+# value never goes through
 # Terraform or the Popsink API: the data-plane only checks that the secret and
 # the key exist, and the kubelet resolves the value on the worker pod.
 resource "popsink_connector" "ibmi_source_secret_ref" {

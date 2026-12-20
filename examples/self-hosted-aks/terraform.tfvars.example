@@ -1,0 +1,40 @@
+# Copy to terraform.tfvars and fill in. No secret goes here: the API key is
+# read from POPSINK_API_KEY, the connector credentials from Key Vault.
+
+popsink_base_url = "https://popsink.example.com/api"
+environment_name = "production"
+team_name        = "erp-replication"
+run              = false
+
+azure_subscription_id    = "00000000-0000-0000-0000-000000000000"
+key_vault_name           = "kv-popsink-prod"
+key_vault_resource_group = "rg-popsink-prod"
+kubeconfig_context       = "aks-popsink-prod"
+popsink_namespace        = "popsink"
+
+ibmi_host    = "ibmi.corp.example.com"
+ibmi_library = "ERPLIB"
+ibmi_tables  = ["ORDERS", "CUSTOMERS", "INVOICES"]
+
+mongo_connection_string = "mongodb://mongo-0.corp.example.com:27017,mongo-1.corp.example.com:27017/?replicaSet=rs0"
+mongo_database          = "shop"
+mongo_collections = {
+  orders = {
+    _id        = "objectid"
+    customer   = "objectid"
+    total      = "double"
+    created_at = "timestamp"
+  }
+  customers = {
+    _id   = "objectid"
+    email = "string"
+  }
+}
+
+iceberg_catalog_uri      = "https://myorg-myaccount.snowflakecomputing.com/polaris/api/catalog"
+iceberg_catalog_name     = "popsink_catalog"
+iceberg_namespace        = "bronze"
+iceberg_oauth2_client_id = "open-catalog-client-id"
+adls_account_name        = "stpopsinklake"
+adls_tenant_id           = "00000000-0000-0000-0000-000000000000"
+adls_client_id           = "00000000-0000-0000-0000-000000000000"

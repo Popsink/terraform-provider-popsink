@@ -6,6 +6,20 @@ as `popsink/popsink`. A release is cut by pushing a `v*` tag, which triggers the
 creates a **draft** GitHub release; the registry only ingests it once the draft
 is published.
 
+## Scripted path
+
+`scripts/release.sh` runs the steps below in order and asks before anything
+that leaves your machine (secrets, tag push, publishing the release):
+
+```bash
+scripts/release.sh all v0.0.1      # or one step: keygen | secrets | tag | publish | registry | verify
+```
+
+It generates the key in a throwaway GnuPG home, writes it to
+`release-key-YYYYMMDD/` (git-ignored), and checks the draft's artifacts and the
+registry's platforms before reporting success. Registering the provider on the
+registry stays a browser step; the script pauses for it.
+
 ## Who holds the key
 
 | What | Where | Owner |

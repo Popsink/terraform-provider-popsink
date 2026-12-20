@@ -57,6 +57,28 @@ func TestDoRequest(t *testing.T) {
 	}
 }
 
+func TestCheckResponseNamesRequestAndBody(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = w.Write([]byte(`{"detail":"name already taken"}`))
+	}))
+	defer server.Close()
+
+	c := NewClient(server.URL+"/api", "test-token", false)
+	resp, err := c.doRequest(context.Background(), http.MethodPost, "/teams/?x=1", nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	err = checkResponse(resp)
+	if err == nil {
+		t.Fatal("expected an error for a 422")
+	}
+	want := `API request POST /api/teams/?x=1 failed with status 422: {"detail":"name already taken"}`
+	if err.Error() != want {
+		t.Errorf("error = %q, want %q", err.Error(), want)
+	}
+}
+
 func TestCheckResponse(t *testing.T) {
 	tests := []struct {
 		name       string

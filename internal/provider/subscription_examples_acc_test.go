@@ -82,6 +82,10 @@ func TestAccSubscriptionExamples(t *testing.T) {
 				ResourceName:      masked,
 				ImportState:       true,
 				ImportStateVerify: true,
+				// The worker's runtime state, not configuration: it moves on its
+				// own between the apply and the import (building, then error, as
+				// the example's hosts do not exist).
+				ImportStateVerifyIgnore: []string{"status"},
 			},
 		},
 	})

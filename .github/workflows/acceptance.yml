@@ -11,7 +11,9 @@ name: acceptance
 #   POPSINK_TEST_ENV_ID  id of that test environment
 # Optional, for the tests that need a pre-existing object:
 #   POPSINK_TEST_USER_ID, POPSINK_TEST_DATAMODEL_ID,
-#   POPSINK_TEST_TARGET_CONNECTOR_ID
+#   POPSINK_TEST_TARGET_CONNECTOR_ID,
+#   POPSINK_TEST_SECRET_NAME + POPSINK_TEST_SECRET_KEY (a key of a Kubernetes
+#   Secret in the data-plane's worker namespace, for the secret_refs test)
 #
 # Missing secrets fail the run on main (push, schedule, manual run). A pull
 # request without them (a fork, Dependabot) gets a notice and skips: GitHub
@@ -57,6 +59,8 @@ jobs:
       POPSINK_TEST_USER_ID: ${{ secrets.POPSINK_TEST_USER_ID }}
       POPSINK_TEST_DATAMODEL_ID: ${{ secrets.POPSINK_TEST_DATAMODEL_ID }}
       POPSINK_TEST_TARGET_CONNECTOR_ID: ${{ secrets.POPSINK_TEST_TARGET_CONNECTOR_ID }}
+      POPSINK_TEST_SECRET_NAME: ${{ secrets.POPSINK_TEST_SECRET_NAME }}
+      POPSINK_TEST_SECRET_KEY: ${{ secrets.POPSINK_TEST_SECRET_KEY }}
     steps:
       - name: Check data-plane credentials
         id: creds

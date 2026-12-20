@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"github.com/popsink/terraform-provider-popsink/internal/client"
@@ -110,12 +111,17 @@ type connectorResourceModel struct {
 	JsonConfiguration      types.String  `tfsdk:"json_configuration"`
 	Configuration          types.Dynamic `tfsdk:"configuration"`
 	SensitiveConfiguration types.Map     `tfsdk:"sensitive_configuration"`
-	TeamID                 types.String  `tfsdk:"team_id"`
-	ItemsCount             types.Int64   `tfsdk:"items_count"`
-	Status                 types.String  `tfsdk:"status"`
-	DesiredState           types.String  `tfsdk:"desired_state"`
-	StateTimeout           types.String  `tfsdk:"state_timeout"`
-	ValidateCredentials    types.Bool    `tfsdk:"validate_credentials"`
+	// SensitiveConfigurationWO is write-only: null in plan and state, read from
+	// the request's configuration on create and update.
+	SensitiveConfigurationWO        types.Map    `tfsdk:"sensitive_configuration_wo"`
+	SensitiveConfigurationWOVersion types.Int64  `tfsdk:"sensitive_configuration_wo_version"`
+	SecretRefs                      types.Map    `tfsdk:"secret_refs"`
+	TeamID                          types.String `tfsdk:"team_id"`
+	ItemsCount                      types.Int64  `tfsdk:"items_count"`
+	Status                          types.String `tfsdk:"status"`
+	DesiredState                    types.String `tfsdk:"desired_state"`
+	StateTimeout                    types.String `tfsdk:"state_timeout"`
+	ValidateCredentials             types.Bool   `tfsdk:"validate_credentials"`
 }
 
 const (
@@ -165,7 +171,7 @@ func (r *connectorResource) Schema(ctx context.Context, req resource.SchemaReque
 				Description: "The connector configuration, as an object whose keys are the data-plane's " +
 					"json_configuration fields for connector_type (e.g. { host = \"...\", schemas = [\"MYLIB\"] }). " +
 					"Not sensitive, so the plan shows which field changes: put passwords and keys in " +
-					"sensitive_configuration, or reference a Kubernetes secret with a valueFrom block here. " +
+					"sensitive_configuration, sensitive_configuration_wo or secret_refs. " +
 					"Exactly one of configuration and json_configuration must be set.",
 				Optional: true,
 			},
@@ -177,6 +183,46 @@ func (r *connectorResource) Schema(ctx context.Context, req resource.SchemaReque
 				ElementType: types.StringType,
 				Optional:    true,
 				Sensitive:   true,
+			},
+			attrSensitiveConfigurationWO: schema.MapAttribute{
+				Description: "Write-only secret configuration fields, merged into configuration at its top " +
+					"level like sensitive_configuration, but never stored in the plan or the state. Requires " +
+					"Terraform 1.11 or later. Terraform cannot see a change to a write-only value: bump " +
+					"sensitive_configuration_wo_version to send new values (rotation). A key may not also be " +
+					"set in configuration, sensitive_configuration or secret_refs.",
+				ElementType: types.StringType,
+				Optional:    true,
+				Sensitive:   true,
+				WriteOnly:   true,
+			},
+			attrSensitiveConfigurationVersion: schema.Int64Attribute{
+				Description: "Version of sensitive_configuration_wo. Change it (e.g. increment it) to send " +
+					"the current sensitive_configuration_wo values to the data-plane; required with " +
+					"sensitive_configuration_wo.",
+				Optional: true,
+			},
+			attrSecretRefs: schema.MapNestedAttribute{
+				Description: "Secret configuration fields read from Kubernetes Secrets in the connector " +
+					"worker's namespace, keyed by configuration field (e.g. password). Each is sent to the " +
+					"data-plane as a valueFrom reference: the secret value never goes through Terraform or " +
+					"the Popsink API, the kubelet resolves it on the worker pod. The data-plane checks that " +
+					"the secret and the key exist when the connector is saved. A key may not also be set in " +
+					"configuration, sensitive_configuration or sensitive_configuration_wo.",
+				Optional: true,
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"name": schema.StringAttribute{
+							Description: "Name of the Kubernetes Secret.",
+							Required:    true,
+							Validators:  []validator.String{stringvalidator.LengthAtLeast(1)},
+						},
+						"key": schema.StringAttribute{
+							Description: "Key inside the Secret whose value is the field's value.",
+							Required:    true,
+							Validators:  []validator.String{stringvalidator.LengthAtLeast(1)},
+						},
+					},
+				},
 			},
 			attrJSONConfiguration: schema.StringAttribute{
 				Description: "Deprecated: use configuration and sensitive_configuration. The connector " +
@@ -249,6 +295,18 @@ func (r *connectorResource) ConfigValidators(ctx context.Context) []resource.Con
 			path.MatchRoot(attrSensitiveConfiguration),
 			path.MatchRoot(attrJSONConfiguration),
 		),
+		resourcevalidator.Conflicting(
+			path.MatchRoot(attrSensitiveConfigurationWO),
+			path.MatchRoot(attrJSONConfiguration),
+		),
+		resourcevalidator.Conflicting(
+			path.MatchRoot(attrSecretRefs),
+			path.MatchRoot(attrJSONConfiguration),
+		),
+		resourcevalidator.RequiredTogether(
+			path.MatchRoot(attrSensitiveConfigurationWO),
+			path.MatchRoot(attrSensitiveConfigurationVersion),
+		),
 	}
 }
 
@@ -285,6 +343,7 @@ func (r *connectorResource) Configure(ctx context.Context, req resource.Configur
 func (r *connectorResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan connectorResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(readWriteOnly(ctx, req.Config, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -324,6 +383,7 @@ func (r *connectorResource) Create(ctx context.Context, req resource.CreateReque
 	}
 
 	tflog.Info(ctx, "Created connector", map[string]any{"id": connector.ID})
+	plan.SensitiveConfigurationWO = types.MapNull(types.StringType)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -361,6 +421,7 @@ func (r *connectorResource) Read(ctx context.Context, req resource.ReadRequest, 
 func (r *connectorResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan connectorResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(readWriteOnly(ctx, req.Config, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -417,6 +478,7 @@ func (r *connectorResource) Update(ctx context.Context, req resource.UpdateReque
 	}
 
 	tflog.Info(ctx, "Updated connector", map[string]any{"id": connector.ID})
+	plan.SensitiveConfigurationWO = types.MapNull(types.StringType)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -438,6 +500,18 @@ func (r *connectorResource) Delete(ctx context.Context, req resource.DeleteReque
 
 func (r *connectorResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// readWriteOnly copies sensitive_configuration_wo from the request's
+// configuration into model: Terraform leaves write-only values out of the plan,
+// so the configuration is the only place they can be read. The caller must set
+// it back to null before saving the state (the framework nulls it too).
+func readWriteOnly(ctx context.Context, config tfsdk.Config, model *connectorResourceModel) diag.Diagnostics {
+	model.SensitiveConfigurationWO = types.MapNull(types.StringType)
+	if config.Raw.IsNull() {
+		return nil
+	}
+	return config.GetAttribute(ctx, path.Root(attrSensitiveConfigurationWO), &model.SensitiveConfigurationWO)
 }
 
 // mapToState maps a ConnectorRead to the terraform state model.

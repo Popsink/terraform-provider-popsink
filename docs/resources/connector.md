@@ -450,7 +450,10 @@ resource "popsink_connector" "webhook_target" {
 - `name` (Required) - The name of the connector. Must only contain alphanumeric characters, hyphens, and underscores.
 - `connector_type` (Required) - The type of connector. See [Supported connector types](#supported-connector-types) for the full list of accepted values.
 - `configuration` (Optional) - The connector configuration, as an object whose keys are the data-plane's configuration fields for `connector_type` (numbers, booleans, lists and nested objects as the field expects them). Not sensitive, so `terraform plan` shows which field changes. Exactly one of `configuration` and `json_configuration` must be set.
-- `sensitive_configuration` (Optional, Sensitive) - A map of secret configuration fields (passwords, client secrets, access keys), merged into `configuration` at its top level before the connector is sent to the data-plane. Redacted from `terraform plan` output and logs. A key may not be set in both. Cannot be combined with `json_configuration`. See [Handling secrets](#handling-secrets).
+- `sensitive_configuration` (Optional, Sensitive) - A map of secret configuration fields (passwords, client secrets, access keys), merged into `configuration` at its top level before the connector is sent to the data-plane. Redacted from `terraform plan` output and logs, but stored in state. A key may be set in only one of `configuration`, `sensitive_configuration`, `sensitive_configuration_wo` and `secret_refs`. Cannot be combined with `json_configuration`. See [Handling secrets](#handling-secrets).
+- `sensitive_configuration_wo` (Optional, Sensitive, Write-only) - Like `sensitive_configuration`, but never stored in the plan or the state. Requires Terraform 1.11 or later and `sensitive_configuration_wo_version`. See [Write-only](#write-only-sensitive_configuration_wo).
+- `sensitive_configuration_wo_version` (Optional) - Version of `sensitive_configuration_wo`: increment it to send new write-only values (rotation).
+- `secret_refs` (Optional) - A map from configuration field to a Kubernetes Secret key in the worker's namespace, `{ name = "...", key = "..." }`, sent as a `valueFrom` reference. No secret value goes through Terraform. See [Kubernetes Secret reference](#kubernetes-secret-reference-secret_refs).
 - `json_configuration` (Optional, Sensitive, **Deprecated**) - The connector configuration as a JSON string, sensitive as a whole. Use `configuration` and `sensitive_configuration` instead; see [Migrating from `json_configuration`](#migrating-from-json_configuration).
 - `team_id` (Required) - The ID of the team that owns this connector.
 - `desired_state` (Optional) - Desired lifecycle state of the connector worker: `running` or `stopped`. When set, the provider starts/stops the worker and waits for the status to converge. Omit to leave the worker in whatever state the API defaults to. Only applies to connector types with a controllable worker (e.g. Kafka sources configured for retention). See [Lifecycle control](#lifecycle-control-desired_state).
@@ -466,97 +469,136 @@ resource "popsink_connector" "webhook_target" {
 ## Handling secrets
 
 A connector's configuration typically carries credentials — database passwords,
-SASL secrets, API keys. This section describes how those credentials are
-protected and the recommended way to supply them.
+SASL secrets, API keys. Keep them out of `configuration`, which is not sensitive
+(the plan shows its values), and supply each one in one of three ways. All three
+add top-level keys to the configuration the data-plane receives, can be combined
+in one connector, and a key may be set in only one of them (or in
+`configuration`); the plan refuses a key set twice.
 
-### Sensitive marking
+| Way | Attribute | In plan output | In state | Terraform |
+|-----|-----------|----------------|----------|-----------|
+| Sensitive | `sensitive_configuration` | redacted | **yes** | any |
+| Write-only | `sensitive_configuration_wo` + `sensitive_configuration_wo_version` | no | no | 1.11+ |
+| Kubernetes Secret reference | `secret_refs` | the reference only | the reference only | any |
 
-`configuration` is not sensitive, so the plan shows which field changes. Put
-credentials in `sensitive_configuration`: that attribute is marked `Sensitive`,
-so its values are **redacted from `terraform plan` output and CI logs**, and the
-provider merges them into the configuration it sends. Terraform still records
-both in state, so protect your state backend accordingly (encryption at rest,
-restricted access).
+Whichever you use, the data-plane reads every credential back as `"<redacted>"`.
+The provider never writes that read-back into state: it keeps what you
+configured, so a refresh plans no change.
 
-### Recommended: pass credentials through sensitive variables
+### Sensitive: `sensitive_configuration`
 
-Never hard-code secrets in `.tf` files. Declare them as sensitive input variables
-and reference them from `sensitive_configuration`:
+The simplest way. Values are **redacted from `terraform plan` output and CI
+logs**, but Terraform records them in state, so protect your state backend
+(encryption at rest, restricted access). Never hard-code them in `.tf` files:
+declare sensitive input variables.
 
 ```hcl
-variable "postgres_password" {
+variable "ibmi_password" {
   type      = string
   sensitive = true
 }
 
-resource "popsink_connector" "postgres_source" {
-  name           = "postgres-source"
-  connector_type = "POSTGRES_SOURCE"
+resource "popsink_connector" "ibmi_source" {
+  # ...
+  sensitive_configuration = {
+    password = var.ibmi_password
+  }
+}
+```
+
+Supply the value via `TF_VAR_ibmi_password`, a `*.auto.tfvars` file kept out of
+version control, or your CI secret store.
+
+### Write-only: `sensitive_configuration_wo`
+
+With Terraform 1.11 or later,
+[write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral/write-only)
+are sent to the provider and on to the data-plane, but **never stored in the
+plan or the state**. The value can come from an ephemeral variable or an
+ephemeral resource (for example a secret manager's).
+
+```hcl
+resource "popsink_connector" "ibmi_source_write_only" {
+  name           = "ibmi-source-write-only"
+  connector_type = "IBMI_SOURCE"
   team_id        = popsink_team.example.id
 
   configuration = {
-    host     = "postgres.example.com"
-    port     = "5432"
-    database = "production"
-    user     = "replication_user"
+    host             = "ibmi.example.com"
+    port             = 446
+    user             = "POPSINK"
+    schemas          = ["MYLIB"]
+    whitelist        = "MYLIB.ORDERS,MYLIB.CUSTOMERS"
+    incremental_load = true
   }
 
-  sensitive_configuration = {
-    password = var.postgres_password
+  sensitive_configuration_wo = {
+    password = var.ibmi_password
   }
+  sensitive_configuration_wo_version = 1
 }
 ```
 
-Supply the value via `TF_VAR_postgres_password`, a `*.auto.tfvars` file kept out of
-version control, or your CI secret store.
+Since nothing is stored, Terraform cannot see that a write-only value changed.
+`sensitive_configuration_wo_version` is the signal: **to rotate, set the new
+value and increment the version**; the next apply sends the current values. A
+new value with the same version plans nothing (it is still sent the next time
+any configuration attribute changes). The version is required with
+`sensitive_configuration_wo`.
 
-### Preferred: `valueFrom` secret references (credentials never enter state)
+### Kubernetes Secret reference: `secret_refs`
 
-The Popsink data-plane supports referencing credentials from a Kubernetes Secret
-instead of embedding the literal value. When a configuration field uses a
-`valueFrom` reference, the credential value never reaches Terraform — it is
-resolved by the data-plane at worker launch — so it is never written to plan
-output *or* state:
+The Popsink data-plane can read a credential from a Kubernetes Secret in the
+connector worker's namespace. Name the Secret and the key for each field:
 
 ```hcl
-configuration = {
-  host     = "postgres.example.com"
-  user     = "replication_user"
-  password = { valueFrom = { secretName = "pg-creds", key = "password" } }
+resource "popsink_connector" "ibmi_source_secret_ref" {
+  name           = "ibmi-source-secret-ref"
+  connector_type = "IBMI_SOURCE"
+  team_id        = popsink_team.example.id
+
+  configuration = {
+    host             = "ibmi.example.com"
+    port             = 446
+    user             = "POPSINK"
+    schemas          = ["MYLIB"]
+    whitelist        = "MYLIB.ORDERS,MYLIB.CUSTOMERS"
+    incremental_load = true
+  }
+
+  secret_refs = {
+    password = { name = "ibmi-credentials", key = "password" }
+  }
 }
 ```
 
-A `valueFrom` reference is not secret, so it belongs in `configuration`.
-Use `valueFrom` wherever your deployment provisions secrets out of band; fall back
-to inline sensitive variables only when no suitable Secret exists.
+The provider sends each entry as a `valueFrom` reference
+(`{"valueFrom": {"secretName": "ibmi-credentials", "key": "password"}}`). **No
+secret value ever goes through Terraform or the Popsink API**: the kubelet
+resolves it on the worker pod. This fits a self-hosted deployment whose secrets
+live in a vault, kept in sync into the namespace by the Azure Key Vault CSI
+driver or External Secrets.
+
+When the connector is saved, the data-plane checks that the Secret and the key
+exist, and that the Secret is not one of the data-plane's own; otherwise the
+apply fails naming the reference. Changing the Secret's content is not a
+Terraform change: restart the connector worker to pick it up.
+
+A `valueFrom` block written directly in `configuration`
+(`password = { valueFrom = { secretName = "...", key = "..." } }`) is sent the
+same way; `secret_refs` is the shorter form.
 
 ### Read-back behavior and drift
 
 `GET /connectors/{id}` **redacts inline credentials** in its response: each
-sensitive value is replaced by the fixed sentinel `"<redacted>"`, and the API
-exposes a stable `config_hash` computed over the original (unredacted)
-configuration for drift detection. Because the server never returns the real
-credential, the provider keeps the `configuration`, `sensitive_configuration`
-and `json_configuration` values from your configuration in state rather than
-overwriting them with the redacted read-back —
-this avoids a perpetual credential diff. A consequence is that **drift in
-credential fields performed outside Terraform is not detected by value
-comparison**; `config_hash`-based drift detection is tracked as a follow-up.
-
-### Write-only attributes — evaluated, not adopted (yet)
-
-Terraform 1.11+ / plugin-framework ≥1.15 support
-[write-only arguments](https://developer.hashicorp.com/terraform/plugin/framework/resources/write-only-arguments),
-which are never persisted to state. We evaluated exposing a
-`json_configuration_wo` variant and decided **not** to adopt it in this release:
-
-- The recommended `valueFrom` pattern already keeps credentials out of state
-  entirely, which is a stronger guarantee than write-only (the value never even
-  reaches the provider).
-- A write-only config would force pairing with a server-provided drift signal
-  (`config_hash`) to remain usable, which is a larger change tracked separately.
-
-This decision will be revisited alongside `config_hash`-based drift detection.
+sensitive value is replaced by the fixed sentinel `"<redacted>"` (a `valueFrom`
+reference is returned as is). Because the server never returns the real
+credential, the provider keeps the `configuration`, `sensitive_configuration`,
+`secret_refs` and `json_configuration` values from your configuration in state
+rather than overwriting them with the read-back — this avoids a perpetual
+credential diff. A consequence is that **drift in the configuration performed
+outside Terraform is not detected**; `config_hash`-based drift detection is
+tracked as a follow-up.
 
 ## Lifecycle control (`desired_state`)
 
@@ -651,7 +693,8 @@ Error: Invalid Connector Configuration Field "storage_type"
 The data-plane refused storage_type: Input should be 's3', 'adls' or 'gcs'
 ```
 
-A refused secret is reported on its key of `sensitive_configuration`. Rules
+A refused secret is reported on its key of `sensitive_configuration`,
+`sensitive_configuration_wo` or `secret_refs`. Rules
 that span several fields (for example "a rest catalog needs:
 oauth2_client_secret") are reported on `configuration` with the data-plane's
 message, which names the fields involved.

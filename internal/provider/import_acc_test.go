@@ -99,6 +99,7 @@ const (
 	fakeTargetID    = "00000000-0000-4000-8000-000000000004"
 	fakeSubID       = "00000000-0000-4000-8000-000000000005"
 	fakeDatamodelID = "00000000-0000-4000-8000-000000000006"
+	fakeMongoID     = "00000000-0000-4000-8000-000000000008"
 	fakeMemberID    = "00000000-0000-4000-8000-000000000007"
 )
 
@@ -129,6 +130,13 @@ func fakeUIPipeline(t *testing.T) http.Handler {
 			"status":"paused","items_count":1,"topics_config_key":"topic","config_hash":"h2","json_configuration":{
 			"catalog_type":"rest","uri":"https://catalog.example.com",
 			"credential":{"valueFrom":{"secretName":"lake","key":"credential"}}}}`,
+		"/connectors/" + fakeMongoID: `{"id":"` + fakeMongoID + `","name":"shop","connector_type":"MONGO_SOURCE","team_id":"` + fakeTeamID + `",
+			"status":"live","items_count":2,"topics_config_key":"whitelist","config_hash":"h3","json_configuration":{
+			"database":"shop","whitelist":"orders,orders_2026","auto_add_tables":{
+			"enabled":true,"include_patterns":["order*"],"exclude_patterns":["_*_gho"],"manually_excluded":["orders_tmp"],
+			"targets":["` + fakeTargetID + `"],"poll_interval_minutes":5,"max_tables":null,"subscription_template":{
+			"target_table_name":"raw_{table}","smt_config":[{"path":"_id","key":"id"}],"error_table_enabled":false,"error_table_name":"",
+			"apply_mapper":null,"follow_schema":true,"excluded_columns":null}}}}`,
 		"/subscriptions/?env=" + fakeEnvID + "&page=1&search=orders&size=100": list(named(fakeSubID, "orders"), named("y", "orders_eu")),
 		"/subscriptions/?env=" + fakeEnvID + "&page=1&search=twice&size=100":  list(named("id-2", "twice"), named("id-1", "twice")),
 		"/subscriptions/" + fakeSubID: `{"id":"` + fakeSubID + `","name":"orders","status":"live","datamodel_id":"` + fakeDatamodelID + `",
@@ -168,19 +176,20 @@ func TestAccImportGeneratesConfiguration(t *testing.T) {
 		"popsink_team_member.alice":   "prod/data/alice@example.com",
 		"popsink_connector.ibmi":      "prod/ibmi/erp",
 		"popsink_connector.lake":      fakeTargetID,
+		"popsink_connector.shop":      fakeMongoID,
 		"popsink_subscription.orders": "prod/orders",
 		"popsink_datamodel.orders":    "prod/orders",
 	})
 	for _, want := range []string{
 		`host\s+= "ibmi.example.com"`, `password\s+= "<redacted>"`, `ratio\s+= 0.1`, `whitelist\s+= "MYLIB.A,MYLIB.B"`,
 		`popsink.io/pool"?\s+= "cdc"`, `(?s)secret_refs = \{\s+credential = \{\s+key\s+= "credential"\s+name = "lake"`,
-		`format_version\s+= 3`, `encrypt_method\s+= "aes-256-gcm"`,
+		`target_table_name\s+= "raw_\{table\}"`, `include_patterns\s+= \["order\*"\]`, `format_version\s+= 3`, `encrypt_method\s+= "aes-256-gcm"`,
 	} {
 		if !regexp.MustCompile(want).MatchString(generated) {
 			t.Errorf("expected %s in the generated configuration", want)
 		}
 	}
-	for _, unwanted := range []string{"_topic_prefix", "note ", "tags ", "ssh ", "memory "} {
+	for _, unwanted := range []string{"_topic_prefix", "note ", "tags ", "ssh ", "memory ", "orders_2026", "orders_tmp"} {
 		if strings.Contains(generated, unwanted) {
 			t.Errorf("unexpected %s in the generated configuration", unwanted)
 		}

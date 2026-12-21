@@ -1,8 +1,10 @@
 package provider
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -24,6 +26,7 @@ type fakeConnector struct {
 	exists  bool
 	patches int
 	noHash  bool
+	kind    string // connector type; IBMI_SOURCE when empty
 }
 
 func (f *fakeConnector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -48,6 +51,15 @@ func (f *fakeConnector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			password := f.stored["password"]
+			// auto_add_tables is merged field by field, kept when left out, removed by null.
+			if previous, ok := f.stored[configAutoAddTables].(map[string]any); ok {
+				sent, present := body.JsonConfiguration[configAutoAddTables]
+				if block, ok := sent.(map[string]any); ok || !present {
+					merged := maps.Clone(previous)
+					maps.Copy(merged, block)
+					body.JsonConfiguration[configAutoAddTables] = merged
+				}
+			}
 			f.stored = f.normalize(body.JsonConfiguration)
 			if len(tables) > 0 {
 				f.stored["whitelist"] = strings.Join(tables, ",")
@@ -77,6 +89,21 @@ func (f *fakeConnector) normalize(config map[string]any) map[string]any {
 	for key, value := range config {
 		stored[key] = value
 	}
+	// The option's block is stored whole, its defaults filled in.
+	if block, ok := stored[configAutoAddTables].(map[string]any); ok {
+		full := map[string]any{"manually_excluded": []any{}, "max_tables": nil}
+		maps.Copy(full, autoAddTablesDefaults)
+		maps.Copy(full, block)
+		template := map[string]any{
+			"target_table_name": nil, "smt_config": nil, "error_table_enabled": false, "error_table_name": "",
+			"apply_mapper": nil, "follow_schema": nil, "excluded_columns": nil,
+		}
+		if sent, ok := full[attrSubscriptionTemplate].(map[string]any); ok {
+			maps.Copy(template, sent)
+		}
+		full[attrSubscriptionTemplate] = template
+		stored[configAutoAddTables] = full
+	}
 	return stored
 }
 
@@ -89,7 +116,7 @@ func (f *fakeConnector) read() client.ConnectorRead {
 		shown["password"] = redactedValue
 	}
 	read := client.ConnectorRead{
-		ID: "c1", Name: "c", ConnectorType: "IBMI_SOURCE", TeamID: "team-1", Status: "paused",
+		ID: "c1", Name: "c", ConnectorType: cmp.Or(f.kind, "IBMI_SOURCE"), TeamID: "team-1", Status: "paused",
 		JsonConfiguration: shown, TopicsConfigKey: "whitelist",
 	}
 	if !f.noHash {

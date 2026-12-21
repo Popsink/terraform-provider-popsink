@@ -27,11 +27,18 @@ func importConfiguration(ctx context.Context, model *connectorResourceModel, con
 		if isServerManaged([]string{key}) && !isGenericDLT(connector, key) {
 			continue
 		}
+		if key == tablesKey(connector) && followsNewTables(connector.JsonConfiguration) {
+			continue // grows on its own: listing it would only freeze today's tables
+		}
 		if ref, ok := secretRefFromJSON(value); ok {
 			refs[key] = ref
 			continue
 		}
 		if value, keep := withoutBlanks(key, value); keep {
+			if block, ok := value.(map[string]any); ok && key == configAutoAddTables {
+				model.AutoAddTables = autoAddTablesFromJSON(ctx, block, model.AutoAddTables)
+				continue
+			}
 			fields[key] = value
 		}
 	}

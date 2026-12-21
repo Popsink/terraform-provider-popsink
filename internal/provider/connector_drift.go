@@ -123,13 +123,36 @@ func refreshConfiguration(ctx context.Context, model *connectorResourceModel, co
 		return diags
 	}
 
+	// auto_add_tables is compared like the rest, then written to its own
+	// attribute unless the configuration object holds it.
+	_, inConfiguration := configuredFields[configAutoAddTables]
+	ownAttribute := !inConfiguration && model.JsonConfiguration.IsNull()
+	block, err := autoAddTablesToJSON(ctx, model.AutoAddTables)
+	if err != nil {
+		return diags
+	}
+	if block != nil {
+		configuredFields[configAutoAddTables] = block
+	}
+
 	changes := configurationChanges(model, configuredFields, connector, baseline)
 	if len(changes) == 0 {
 		return diags
 	}
 	names := make([]string, 0, len(changes))
+	stored := jsonToTerraform(ctx, map[string]any{configAutoAddTables: block}, nil)
+	blockChanged := false
 	for _, change := range changes {
 		names = append(names, strings.Join(change.path, "."))
+		if ownAttribute && change.path[0] == configAutoAddTables {
+			blockChanged = true
+			if change.removed {
+				stored = removeField(ctx, stored, change.path)
+			} else {
+				stored = setField(ctx, stored, change.path, change.value)
+			}
+			continue
+		}
 		if change.removed {
 			configured = removeField(ctx, configured, change.path)
 		} else {
@@ -139,6 +162,20 @@ func refreshConfiguration(ctx context.Context, model *connectorResourceModel, co
 	tflog.Info(ctx, "Connector configuration changed outside Terraform",
 		map[string]any{"id": connector.ID, "fields": names})
 
+	if blockChanged {
+		value, err := terraformValueToJSON(ctx, stored)
+		if err != nil {
+			diags.AddError("Error Reading Connector Configuration", err.Error())
+			return diags
+		}
+		root, _ := value.(map[string]any)
+		current, ok := root[configAutoAddTables].(map[string]any)
+		if ok && !isBlank(connector.JsonConfiguration[configAutoAddTables]) {
+			model.AutoAddTables = autoAddTablesFromJSON(ctx, current, model.AutoAddTables)
+		} else {
+			model.AutoAddTables = types.ObjectNull(autoAddTablesAttrTypes)
+		}
+	}
 	if model.JsonConfiguration.IsNull() {
 		model.Configuration = types.DynamicValue(configured)
 		return diags
@@ -226,8 +263,10 @@ func configurationChanges(model *connectorResourceModel, configured map[string]a
 		}
 		set = append(set, fieldChange{path: splitFieldPath(fieldPath), value: value})
 	}
-	if change := tablesChange(configured, tables, splitTables(connector.JsonConfiguration[tables]), baseline.Tables); change != nil {
-		set = append(set, *change)
+	if !followsNewTables(connector.JsonConfiguration) {
+		if change := tablesChange(configured, tables, splitTables(connector.JsonConfiguration[tables]), baseline.Tables); change != nil {
+			set = append(set, *change)
+		}
 	}
 
 	for _, changes := range [][]fieldChange{removed, set} {

@@ -116,6 +116,7 @@ type connectorResourceModel struct {
 	SensitiveConfigurationWO        types.Map    `tfsdk:"sensitive_configuration_wo"`
 	SensitiveConfigurationWOVersion types.Int64  `tfsdk:"sensitive_configuration_wo_version"`
 	SecretRefs                      types.Map    `tfsdk:"secret_refs"`
+	AutoAddTables                   types.Object `tfsdk:"auto_add_tables"`
 	TeamID                          types.String `tfsdk:"team_id"`
 	ItemsCount                      types.Int64  `tfsdk:"items_count"`
 	Status                          types.String `tfsdk:"status"`
@@ -232,6 +233,7 @@ func (r *connectorResource) Schema(ctx context.Context, req resource.SchemaReque
 				Optional:  true,
 				Sensitive: true,
 			},
+			configAutoAddTables: autoAddTablesAttribute(),
 			attrTeamID: schema.StringAttribute{
 				Description: "The ID of the team that owns this connector.",
 				Required:    true,
@@ -301,6 +303,10 @@ func (r *connectorResource) ConfigValidators(ctx context.Context) []resource.Con
 		),
 		resourcevalidator.Conflicting(
 			path.MatchRoot(attrSecretRefs),
+			path.MatchRoot(attrJSONConfiguration),
+		),
+		resourcevalidator.Conflicting(
+			path.MatchRoot(configAutoAddTables),
 			path.MatchRoot(attrJSONConfiguration),
 		),
 		resourcevalidator.RequiredTogether(
@@ -471,6 +477,7 @@ func (r *connectorResource) Update(ctx context.Context, req resource.UpdateReque
 		if resp.Diagnostics.HasError() {
 			return
 		}
+		addAutoAddTablesRemovals(ctx, jsonConfig, &state)
 		if plan.ValidateCredentials.ValueBool() {
 			r.validateCredentials(ctx, &plan, jsonConfig, &resp.Diagnostics)
 			if resp.Diagnostics.HasError() {

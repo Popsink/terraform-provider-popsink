@@ -128,10 +128,24 @@ func connectorConfiguration(ctx context.Context, model *connectorResourceModel) 
 			config[key] = values[key]
 		}
 	}
+	block, err := autoAddTablesToJSON(ctx, model.AutoAddTables)
+	if err != nil {
+		diags.AddAttributeError(path.Root(configAutoAddTables), "Invalid auto_add_tables", err.Error())
+	} else if block != nil {
+		if first, clash := owner[configAutoAddTables]; clash {
+			addDuplicateBlockError(&diags, first)
+		}
+		config[configAutoAddTables] = block
+	}
 	if diags.HasError() {
 		return nil, diags
 	}
 	return config, diags
+}
+
+func addDuplicateBlockError(diags *diag.Diagnostics, first string) {
+	diags.AddAttributeError(path.Root(configAutoAddTables), "Duplicate Configuration Key",
+		fmt.Sprintf("auto_add_tables is set both as an attribute and in %s; set it in one of them.", first))
 }
 
 // secretValues converts one secret attribute to the configuration values it
@@ -178,7 +192,8 @@ func configurationChanged(plan, state *connectorResourceModel) bool {
 		!plan.Configuration.Equal(state.Configuration) ||
 		!plan.SensitiveConfiguration.Equal(state.SensitiveConfiguration) ||
 		!plan.SensitiveConfigurationWOVersion.Equal(state.SensitiveConfigurationWOVersion) ||
-		!plan.SecretRefs.Equal(state.SecretRefs)
+		!plan.SecretRefs.Equal(state.SecretRefs) ||
+		!plan.AutoAddTables.Equal(state.AutoAddTables)
 }
 
 // terraformValueToJSON converts a Terraform value into what encoding/json
@@ -285,6 +300,9 @@ func validateConfigurationShape(ctx context.Context, model *connectorResourceMod
 			owner[key] = source.name
 		}
 	}
+	if first, clash := owner[configAutoAddTables]; clash && !model.AutoAddTables.IsNull() {
+		addDuplicateBlockError(diags, first)
+	}
 }
 
 // ValidateConfig checks the configuration's shape at plan time.
@@ -295,6 +313,7 @@ func (r *connectorResource) ValidateConfig(ctx context.Context, req resource.Val
 		return
 	}
 	validateConfigurationShape(ctx, &model, &resp.Diagnostics)
+	validateAutoAddTables(ctx, &model, &resp.Diagnostics)
 }
 
 // requestBody says what a 422's locations are relative to.
@@ -365,6 +384,9 @@ func configurationAttributePath(model *connectorResourceModel, location []string
 	}
 	if !model.JsonConfiguration.IsNull() {
 		return path.Root(attrJSONConfiguration)
+	}
+	if len(location) > 0 && location[0] == configAutoAddTables && !model.AutoAddTables.IsNull() {
+		return path.Root(configAutoAddTables)
 	}
 	if len(location) > 0 {
 		for _, source := range secretAttributes(model) {

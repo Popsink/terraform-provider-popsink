@@ -226,6 +226,9 @@ resource "popsink_connector" "mysql_source" {
 }
 ```
 
+To follow the database instead of listing its tables, leave out `whitelist` and
+set [`auto_add_tables`](#auto-add-new-tables-auto_add_tables).
+
 ### HubSpot Source (SaaS / token-based)
 
 ```hcl
@@ -455,6 +458,7 @@ resource "popsink_connector" "webhook_target" {
 - `sensitive_configuration_wo_version` (Optional) - Version of `sensitive_configuration_wo`: increment it to send new write-only values (rotation).
 - `secret_refs` (Optional) - A map from configuration field to a Kubernetes Secret key in the worker's namespace, `{ name = "...", key = "..." }`, sent as a `valueFrom` reference. No secret value goes through Terraform. See [Kubernetes Secret reference](#kubernetes-secret-reference-secret_refs).
 - `json_configuration` (Optional, Sensitive, **Deprecated**) - The connector configuration as a JSON string, sensitive as a whole. Use `configuration` and `sensitive_configuration` instead; see [Migrating from `json_configuration`](#migrating-from-json_configuration).
+- `auto_add_tables` (Optional) - `MYSQL_SOURCE` and `MONGO_SOURCE` only: capture every eligible table, then each new one. See [Auto add new tables](#auto-add-new-tables-auto_add_tables).
 - `team_id` (Required) - The ID of the team that owns this connector.
 - `desired_state` (Optional) - Desired lifecycle state of the connector worker: `running` or `stopped`. When set, the provider starts/stops the worker and waits for the status to converge. Omit to leave the worker in whatever state the API defaults to. Only applies to connector types with a controllable worker (e.g. Kafka sources configured for retention). See [Lifecycle control](#lifecycle-control-desired_state).
 - `state_timeout` (Optional) - Maximum time to wait for the worker to reach `desired_state`, as a Go duration (e.g. `"5m"`, `"90s"`). Defaults to `"5m"`.
@@ -607,6 +611,73 @@ sensitive value is replaced by the fixed sentinel `"<redacted>"` (a `valueFrom`
 reference is returned as is). The provider never writes that sentinel into the
 state.
 
+## Auto add new tables (`auto_add_tables`)
+
+A MySQL or MongoDB source can follow its database: the data-plane captures every
+eligible table (or collection) the patterns keep, looks for new ones at an
+interval, and subscribes each to the targets you name.
+
+```hcl
+resource "popsink_connector" "shop" {
+  name           = "shop"
+  connector_type = "MYSQL_SOURCE"
+  team_id        = popsink_team.example.id
+
+  configuration = {
+    host     = "mysql.example.com"
+    port     = 3306
+    database = "shop"
+    user     = "replication_user"
+    # No whitelist: every eligible table the patterns keep.
+  }
+
+  sensitive_configuration = {
+    password = var.mysql_password
+  }
+
+  auto_add_tables = {
+    enabled          = true
+    include_patterns = ["*"]
+    exclude_patterns = ["tmp_*", "_*_gho", "_*_ghc", "_*_del", "_*_new", "_*_old"]
+    targets          = [popsink_connector.lake.id]
+
+    subscription_template = {
+      target_table_name = "raw_{table}"
+      follow_schema     = true
+    }
+  }
+}
+```
+
+- `enabled` (Required) - Whether new tables are discovered and added. Switching it on lists the source's tables, so the data-plane must be able to connect to the source. `false` stops discovery; the tables already added stay.
+- `include_patterns` (Optional) - Glob patterns (`*`, `?`, `[abc]`, case-sensitive) on the bare table or collection name. Defaults to `["*"]`.
+- `exclude_patterns` (Optional) - Glob patterns a table must not match. Defaults to the shadow tables of gh-ost and pt-online-schema-change (`_*_gho`, `_*_ghc`, `_*_del`, `_*_new`, `_*_old`); setting it replaces them.
+- `manually_excluded` (Optional) - Tables never added. The data-plane adds a table here when its datamodel is deleted. See below.
+- `targets` (Optional) - IDs of the target connectors, of the same team, each added table is subscribed to. Without any, the tables are captured but delivered nowhere.
+- `poll_interval_minutes` (Optional) - Minutes between two discoveries, from 1 to 1440. Defaults to 5.
+- `subscription_template` (Optional) - What the subscriptions it creates share:
+  - `target_table_name` - Destination table; `{table}` stands for the source table's name. Defaults to that name.
+  - `smt_config` - Mapper, as a JSON list of mapper columns (`jsonencode([...])`), without encryption key.
+  - `error_table_enabled`, `error_table_name` - Error table for the records the target refuses.
+  - `apply_mapper`, `follow_schema`, `excluded_columns` - As on a subscription.
+
+What Terraform compares:
+
+- **Added tables are never drift**, and while the option is on the source's
+  `whitelist` is not compared at all: leave it out. A `whitelist` you do set
+  narrows the first selection (the other tables are recorded in
+  `manually_excluded`), and its tables are added back whenever the configuration
+  is sent.
+- **`manually_excluded` left out is the data-plane's list**: Terraform neither
+  shows nor changes it. Once set, Terraform owns it: a table excluded in the UI
+  shows in the plan, and the apply takes it off the list, so discovery captures
+  it again. Set it to `[]` to clear it.
+- The other fields are compared like the configuration. A field you remove goes
+  back to its default; removing the block turns the option off.
+
+The subscriptions and datamodels created for the added tables are not in the
+Terraform state.
+
 ## Drift
 
 A configuration field changed outside Terraform (in the UI, say) shows in the
@@ -627,7 +698,7 @@ Not reported:
 - **Tables added** to the source's `whitelist` (or `topic`) outside Terraform:
   the data-plane never drops a table on update, only when its datamodel is
   deleted, so an apply could not undo it. A configured table that was removed is
-  reported, and the apply adds it back.
+  reported, and the apply adds it back, unless `auto_add_tables` is on.
 - Changes made before the provider recorded anything: after upgrading from a
   version without drift detection, the first refresh takes the data-plane's
   configuration as the reference.

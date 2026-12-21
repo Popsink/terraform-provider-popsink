@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -36,12 +37,49 @@ type Client struct {
 	now         func() time.Time
 }
 
-// NewClient creates a client that sends a static data-plane bearer token.
-func NewClient(baseURL, token string, insecure bool) *Client {
-	transport := &http.Transport{}
-	if insecure {
-		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // user-opted insecure mode
+// Option adjusts the HTTP transport of a Client.
+type Option func(*http.Transport)
+
+// WithRootCAs makes the client verify the data-plane's certificate against
+// pool rather than the system's trusted roots. See RootCAsWithPEM.
+func WithRootCAs(pool *x509.CertPool) Option {
+	return func(t *http.Transport) {
+		t.TLSClientConfig.RootCAs = pool
 	}
+}
+
+// RootCAsWithPEM returns the system's trusted roots plus the certificates in
+// pemCerts, for a data-plane whose certificate a private CA issued. It fails
+// when pemCerts holds no certificate.
+func RootCAsWithPEM(pemCerts string) (*x509.CertPool, error) {
+	pool, err := x509.SystemCertPool()
+	if err != nil || pool == nil {
+		pool = x509.NewCertPool()
+	}
+	if !pool.AppendCertsFromPEM([]byte(pemCerts)) {
+		return nil, fmt.Errorf("no PEM-encoded certificate found: expected one or more " +
+			"-----BEGIN CERTIFICATE----- blocks")
+	}
+	return pool, nil
+}
+
+// newTransport is Go's default transport, which honors HTTPS_PROXY, HTTP_PROXY
+// and NO_PROXY, with the TLS settings of insecure and opts.
+func newTransport(insecure bool, opts []Option) *http.Transport {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	for _, opt := range opts {
+		opt(transport)
+	}
+	if insecure {
+		transport.TLSClientConfig.InsecureSkipVerify = true //nolint:gosec // user-opted insecure mode
+	}
+	return transport
+}
+
+// NewClient creates a client that sends a static data-plane bearer token.
+func NewClient(baseURL, token string, insecure bool, opts ...Option) *Client {
+	transport := newTransport(insecure, opts)
 
 	return &Client{
 		BaseURL: baseURL,
@@ -57,8 +95,8 @@ func NewClient(baseURL, token string, insecure bool) *Client {
 // NewClientWithAPIKey creates a client that authenticates with an organization
 // API key. The key is exchanged for a bearer right away, so a wrong key or an
 // unreachable data-plane fails here rather than on the first resource.
-func NewClientWithAPIKey(ctx context.Context, baseURL, apiKey string, insecure bool) (*Client, error) {
-	c := NewClient(baseURL, "", insecure)
+func NewClientWithAPIKey(ctx context.Context, baseURL, apiKey string, insecure bool, opts ...Option) (*Client, error) {
+	c := NewClient(baseURL, "", insecure, opts...)
 	c.apiKey = apiKey
 	if _, err := c.exchangeAPIKey(ctx); err != nil {
 		return nil, err

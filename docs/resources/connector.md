@@ -579,9 +579,21 @@ resolves it on the worker pod. This fits a self-hosted deployment whose secrets
 live in a vault, kept in sync into the namespace by the Azure Key Vault CSI
 driver or External Secrets.
 
-When the connector is saved, the data-plane checks that the Secret and the key
-exist, and that the Secret is not one of the data-plane's own; otherwise the
-apply fails naming the reference. Changing the Secret's content is not a
+The data-plane only lets a connector reference a Secret labelled for the
+connector's team, with both `popsink.io/connector-secret=true` and
+`popsink.io/team.<team-id>=true` (one team label per team allowed to use it):
+
+```bash
+kubectl label secret ibmi-credentials -n <data-plane namespace> \
+  popsink.io/connector-secret=true popsink.io/team.<team-id>=true
+```
+
+When the connector is saved, the data-plane checks that the Secret exists in
+the worker namespace (the data-plane's own namespace) with those labels, that
+the key exists, and that the Secret is not one of the data-plane's own;
+otherwise the apply fails naming the reference. The
+[AKS getting-started guide](../guides/self-hosted-aks.md) shows a Secret kept in
+sync with Azure Key Vault and labelled from Terraform. Changing the Secret's content is not a
 Terraform change: restart the connector worker to pick it up.
 
 A `valueFrom` block written directly in `configuration`

@@ -35,6 +35,8 @@ type Client struct {
 	mu          sync.Mutex
 	tokenExpiry time.Time
 	now         func() time.Time
+
+	backfillMu sync.Mutex
 }
 
 // Option adjusts the HTTP transport of a Client.

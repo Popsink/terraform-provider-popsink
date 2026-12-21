@@ -69,6 +69,8 @@ resource "popsink_connector" "kafka_source" {
   - [popsink_connector](./docs/resources/connector.md) - Source and target connectors (7 types supported)
   - [popsink_subscription](./docs/resources/subscription.md) - Source-table-to-target subscriptions, with mapper and Iceberg options
   - [popsink_datamodel](./docs/resources/datamodel.md) - Adopt and manage a derived datamodel's lifecycle
+  - [popsink_backfill_run](./docs/resources/backfill_run.md) - Load a table's existing rows, for Terraform before 1.14 and OpenTofu
+- **Actions** (Terraform >= 1.14): [popsink_backfill](./docs/actions/backfill.md) - Load a table's existing rows
 - **Data sources**: See [docs/data-sources/](./docs/data-sources/) for looking up existing resources by name
   - `popsink_env`, `popsink_team`, `popsink_connector`, `popsink_pipeline`
 

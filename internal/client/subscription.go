@@ -58,8 +58,7 @@ type IcebergOptions struct {
 }
 
 // SubscriptionCreate is the request body to create a subscription. The
-// create endpoint takes the mapper under `smt_config`; `backfill` is no longer
-// sent: the data-plane ignores it since #5284. A nil TargetTableName lets the
+// create endpoint takes the mapper under `smt_config`. A nil TargetTableName lets the
 // data-plane name the destination after the datamodel's source table.
 type SubscriptionCreate struct {
 	Name              string           `json:"name"`
@@ -108,7 +107,6 @@ type SubscriptionRead struct {
 	ErrorTableEnabled  bool             `json:"error_table_enabled"`
 	ErrorTableName     string           `json:"error_table_name"`
 	ErrorTableTargetID *string          `json:"error_table_target_id"`
-	Backfill           bool             `json:"backfill"`
 	Enabled            bool             `json:"enabled"`
 	Iceberg            *IcebergOptions  `json:"iceberg"`
 	ConfigHash         string           `json:"config_hash"`

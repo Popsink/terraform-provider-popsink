@@ -118,7 +118,6 @@ resource "popsink_subscription" "customers_masked" {
 - `error_table_target_id` (Optional) - Another target connector that receives the error-table rows. Leave it unset on a target that keeps its error tables itself, such as Iceberg.
 - `consumer_id` (Optional) - Consumer ID for the subscription.
 - `desired_state` (Optional) - `running` (enabled) or `paused` (disabled). A new subscription runs unless this says otherwise.
-- `backfill` (Optional, Deprecated) - Ignored by the data-plane and no longer sent.
 
 ## Attribute Reference
 
@@ -133,6 +132,14 @@ the form it is configured in (`mapper` blocks or `smt_config`). Defaults the
 data-plane fills in (`nullable = true`, `static_on = "always"`) and encryption
 keys, which it never reads back, are not drift. So are `iceberg` options when
 `iceberg` is unset.
+
+## Loading existing rows
+
+A subscription delivers the changes its source streams. To load the rows the
+table already holds, start a backfill: with the
+[`popsink_backfill`](../actions/backfill.md) action (Terraform 1.14 or later),
+which an `action_trigger` can invoke when the subscription is created, or with
+the [`popsink_backfill_run`](backfill_run.md) resource.
 
 ## Target restarts
 

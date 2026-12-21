@@ -6,6 +6,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/popsink/terraform-provider-popsink/internal/client"
 )
 
@@ -81,5 +82,27 @@ func TestMapToStateDerivesDesiredStateFromEnabled(t *testing.T) {
 	r.mapToState(model2, &paused, false)
 	if model2.DesiredState.ValueString() != desiredStatePaused {
 		t.Errorf("expected desired_state paused, got %s", model2.DesiredState.ValueString())
+	}
+}
+
+// TestSubscriptionStateWithBackfill checks a state written before the backfill
+// attribute was removed still loads.
+func TestSubscriptionStateWithBackfill(t *testing.T) {
+	server, err := testAccProtoV6ProviderFactories["popsink"]()
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := server.UpgradeResourceState(context.Background(), &tfprotov6.UpgradeResourceStateRequest{
+		TypeName: "popsink_subscription",
+		RawState: &tfprotov6.RawState{JSON: []byte(`{"id":"sub-1","name":"orders","backfill":false}`)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range resp.Diagnostics {
+		t.Errorf("unexpected diagnostic: %s: %s", d.Summary, d.Detail)
+	}
+	if resp.UpgradedState == nil {
+		t.Error("expected the state to be kept")
 	}
 }

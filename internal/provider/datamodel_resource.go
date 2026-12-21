@@ -63,7 +63,7 @@ func (r *datamodelResource) Schema(ctx context.Context, req resource.SchemaReque
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
-			"datamodel_id": schema.StringAttribute{
+			attrDatamodelID: schema.StringAttribute{
 				Description: "The ID of the existing datamodel to adopt. Changing this adopts a different datamodel.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
@@ -215,7 +215,7 @@ func (r *datamodelResource) Delete(ctx context.Context, req resource.DeleteReque
 }
 
 func (r *datamodelResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("datamodel_id"), req.ID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(attrDatamodelID), req.ID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
 }
 

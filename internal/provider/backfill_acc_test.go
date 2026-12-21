@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -128,7 +130,7 @@ func TestAccBackfillActionLifecycle(t *testing.T) {
 	selection := `subscription_id = "sub-${terraform_data.reload.id}"`
 
 	resource.Test(t, resource.TestCase{
-		TerraformVersionChecks:   []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_14_0)},
+		TerraformVersionChecks:   actionVersionChecks(t),
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: provider + backfillActionConfig("1", `mode = "append"`), ExpectError: regexp.MustCompile("subscription_id")},
@@ -180,7 +182,7 @@ func TestAccBackfillIcebergAction(t *testing.T) {
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
-		TerraformVersionChecks:   []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_14_0)},
+		TerraformVersionChecks:   actionVersionChecks(t),
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{{
 			Config: accProviderConfig + backfillActionConfig("1",
@@ -210,4 +212,14 @@ resource "popsink_backfill_run" "refused" {
 			},
 		},
 	})
+}
+
+// actionVersionChecks skips a test of an action where there are none: Terraform
+// before 1.14, and OpenTofu whatever its version.
+func actionVersionChecks(t *testing.T) []tfversion.TerraformVersionCheck {
+	t.Helper()
+	if strings.Contains(os.Getenv("TF_ACC_PROVIDER_HOST"), "opentofu") {
+		t.Skip("OpenTofu has no provider actions")
+	}
+	return []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_14_0)}
 }

@@ -104,6 +104,14 @@ then go to whoever answers on that address. Use it only to try things out.
 The provider reaches the data-plane through the proxy named by `HTTPS_PROXY`
 (or `HTTP_PROXY` for an `http://` URL), except for the hosts in `NO_PROXY`.
 
+## Outbound connections
+
+The provider connects to the data-plane's `base_url` and nothing else: it has no
+telemetry, no version check and no analytics. Terraform itself, not the provider,
+contacts its registry during `init` and HashiCorp's checkpoint service; see
+[Installing without Internet access](guides/air-gapped-install.md) to avoid
+both.
+
 ## Guides
 
 - [Getting started: a self-hosted data-plane on AKS](guides/self-hosted-aks.md) -
@@ -111,6 +119,9 @@ The provider reaches the data-plane through the proxy named by `HTTPS_PROXY`
   credentials in Azure Key Vault
 - [Adopting objects created in the UI](guides/adopting-existing-objects.md) -
   import by name and configuration generation
+- [Installing without Internet access](guides/air-gapped-install.md) - from the
+  mirror bundle attached to each release
+- [Using OpenTofu](guides/opentofu.md) - what differs from Terraform
 
 ## Resources
 

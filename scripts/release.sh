@@ -220,6 +220,10 @@ cmd_publish() {
     echo "${assets}" | grep -qx "terraform-provider-popsink_${v}_${f}" \
       || { warn "missing terraform-provider-popsink_${v}_${f}"; missing=1; }
   done
+  for f in terraform opentofu; do
+    echo "${assets}" | grep -qx "popsink-mirror_${v}_${f}.zip" \
+      || { warn "missing popsink-mirror_${v}_${f}.zip"; missing=1; }
+  done
   [ "${missing}" -eq 0 ] || die "the release is incomplete; do not publish it"
   ok "all registry artifacts are attached"
 

@@ -74,7 +74,7 @@ resource "popsink_connector" "kafka_source" {
 - **Data sources**: See [docs/data-sources/](./docs/data-sources/) for looking up existing resources by name
   - `popsink_env`, `popsink_team`, `popsink_connector`, `popsink_pipeline`
 
-- **Guides**: [Getting started: a self-hosted data-plane on AKS](./docs/guides/self-hosted-aks.md), with its complete configuration in [examples/self-hosted-aks/](./examples/self-hosted-aks/); [Adopting objects created in the UI](./docs/guides/adopting-existing-objects.md)
+- **Guides**: [Getting started: a self-hosted data-plane on AKS](./docs/guides/self-hosted-aks.md), with its complete configuration in [examples/self-hosted-aks/](./examples/self-hosted-aks/); [Adopting objects created in the UI](./docs/guides/adopting-existing-objects.md); [Installing without Internet access](./docs/guides/air-gapped-install.md); [Using OpenTofu](./docs/guides/opentofu.md)
 - **Examples**: See [examples/](./examples/) for complete working configurations (environments + teams + connectors + subscriptions)
 
 ## Development

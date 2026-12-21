@@ -49,8 +49,15 @@ concurrency:
 
 jobs:
   testacc:
+    name: testacc (${{ matrix.cli }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      # One test environment, and each leg ends with a sweep of tf-acc-*.
+      max-parallel: 1
+      matrix:
+        cli: [terraform, tofu]
     env:
       POPSINK_BASE_URL: ${{ secrets.POPSINK_BASE_URL }}
       POPSINK_API_KEY: ${{ secrets.POPSINK_API_KEY }}
@@ -99,13 +106,30 @@ jobs:
           go-version-file: ".go-version"
           cache: true
 
-      # The configuration-generation tests run the CLI themselves; the testing
-      # framework then uses the same one.
+      # Latest releases. The testing framework and the tests that run the CLI
+      # themselves both use TF_ACC_TERRAFORM_PATH.
       - name: Set up Terraform
-        if: steps.creds.outputs.configured == 'true'
-        uses: hashicorp/setup-terraform@v3
+        if: steps.creds.outputs.configured == 'true' && matrix.cli == 'terraform'
+        uses: hashicorp/setup-terraform@v4
         with:
           terraform_wrapper: false
+
+      - name: Set up OpenTofu
+        if: steps.creds.outputs.configured == 'true' && matrix.cli == 'tofu'
+        uses: opentofu/setup-opentofu@v2
+        with:
+          tofu_wrapper: false
+
+      - name: Select the CLI
+        if: steps.creds.outputs.configured == 'true'
+        env:
+          CLI: ${{ matrix.cli }}
+        run: |
+          "$CLI" version
+          echo "TF_ACC_TERRAFORM_PATH=$(command -v "$CLI")" >> "$GITHUB_ENV"
+          if [ "$CLI" = tofu ]; then
+            echo "TF_ACC_PROVIDER_HOST=registry.opentofu.org" >> "$GITHUB_ENV"
+          fi
 
       - name: Run acceptance tests
         if: steps.creds.outputs.configured == 'true'

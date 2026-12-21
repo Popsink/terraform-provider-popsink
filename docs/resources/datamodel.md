@@ -55,6 +55,18 @@ resource "popsink_datamodel" "orders" {
 
 ## Import
 
-```bash
-terraform import popsink_datamodel.orders <datamodel-id>
+Import by id, or by name:
+
+```hcl
+import {
+  to = popsink_datamodel.orders
+  id = "production/orders" # or the id
+}
 ```
+
+Datamodel names are not unique: the import fails and lists the ids when several
+share the name.
+
+`terraform plan -generate-config-out=generated.tf` then writes the
+configuration; see
+[Adopting objects created in the UI](../guides/adopting-existing-objects.md).

@@ -109,6 +109,8 @@ The provider reaches the data-plane through the proxy named by `HTTPS_PROXY`
 - [Getting started: a self-hosted data-plane on AKS](guides/self-hosted-aks.md) -
   from an API key to an IBM i and MongoDB replication into Iceberg, with
   credentials in Azure Key Vault
+- [Adopting objects created in the UI](guides/adopting-existing-objects.md) -
+  import by name and configuration generation
 
 ## Resources
 

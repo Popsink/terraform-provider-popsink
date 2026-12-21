@@ -72,8 +72,18 @@ value comparison. Supply credentials through sensitive input variables.
 
 ## Import
 
-Environments can be imported using their ID:
+Import by id, or by name:
 
-```bash
-terraform import popsink_env.production <env-uuid>
+```hcl
+import {
+  to = popsink_env.production
+  id = "production" # or the id
+}
 ```
+
+The broker credentials are not read back: set them before you change
+`retention_configuration`.
+
+`terraform plan -generate-config-out=generated.tf` then writes the
+configuration; see
+[Adopting objects created in the UI](../guides/adopting-existing-objects.md).

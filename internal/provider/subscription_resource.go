@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -308,7 +309,11 @@ func (r *subscriptionResource) Read(ctx context.Context, req resource.ReadReques
 		return
 	}
 
+	imported := state.DatamodelID.IsNull() // an import only sets the id
 	r.mapToState(&state, sub, true)
+	if imported {
+		importSubscriptionOptions(&state, sub)
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -372,7 +377,11 @@ func (r *subscriptionResource) Delete(ctx context.Context, req resource.DeleteRe
 }
 
 func (r *subscriptionResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	id, ok := importID(ctx, r.client, "subscription", req.ID, subscriptionIDsByName(r.client), &resp.Diagnostics)
+	if !ok {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)
 }
 
 // subscriptionChanges returns the PATCH body for what differs between plan
@@ -536,6 +545,23 @@ func (r *subscriptionResource) mapToState(model *subscriptionResourceModel, sub 
 		model.Iceberg = icebergToModel(sub.Iceberg, model.Iceberg)
 	case model.Iceberg.MetadataColumns.IsUnknown() || model.Iceberg.MetadataColumns.IsNull():
 		model.Iceberg.MetadataColumns = icebergToModel(sub.Iceberg, nil).MetadataColumns
+	}
+}
+
+// importSubscriptionOptions completes an imported subscription with what
+// mapToState leaves to the configuration.
+func importSubscriptionOptions(model *subscriptionResourceModel, sub *client.SubscriptionRead) {
+	// The key is not readable: left unset, as the generated configuration has it.
+	for i := range model.Mapper {
+		model.Mapper[i].EncryptKey = types.StringNull()
+	}
+	iceberg := sub.Iceberg
+	if iceberg == nil || sub.TargetType == nil || !strings.HasPrefix(strings.ToUpper(*sub.TargetType), "ICEBERG") {
+		return
+	}
+	withoutMetadata := iceberg.MetadataColumns != nil && !*iceberg.MetadataColumns
+	if withoutMetadata || iceberg.FormatVersion != nil || len(iceberg.PartitionSpec) > 0 || len(iceberg.TableProperties) > 0 {
+		model.Iceberg = icebergToModel(iceberg, nil)
 	}
 }
 

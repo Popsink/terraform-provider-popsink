@@ -409,6 +409,7 @@ func (r *connectorResource) Read(ctx context.Context, req resource.ReadRequest, 
 		return
 	}
 
+	imported := state.ConnectorType.IsNull() // an import only sets the id
 	r.mapToState(&state, connector)
 
 	// The configuration attributes keep their state value, except for the fields
@@ -417,9 +418,12 @@ func (r *connectorResource) Read(ctx context.Context, req resource.ReadRequest, 
 		baseline, diags := loadConnectorBaseline(ctx, req.Private)
 		resp.Diagnostics.Append(diags...)
 		var writeOnlyKeys []string
-		if baseline != nil {
+		switch {
+		case baseline != nil:
 			writeOnlyKeys = baseline.WriteOnlyKeys
 			resp.Diagnostics.Append(refreshConfiguration(ctx, &state, connector, baseline)...)
+		case imported:
+			resp.Diagnostics.Append(importConfiguration(ctx, &state, connector)...)
 		}
 		if resp.Diagnostics.HasError() {
 			return
@@ -521,7 +525,11 @@ func (r *connectorResource) Delete(ctx context.Context, req resource.DeleteReque
 }
 
 func (r *connectorResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	id, ok := importID(ctx, r.client, "connector", req.ID, connectorIDsByName(r.client), &resp.Diagnostics)
+	if !ok {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)
 }
 
 // readWriteOnly copies sensitive_configuration_wo from the request's

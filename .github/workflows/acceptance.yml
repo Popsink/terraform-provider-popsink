@@ -99,6 +99,14 @@ jobs:
           go-version-file: ".go-version"
           cache: true
 
+      # The configuration-generation tests run the CLI themselves; the testing
+      # framework then uses the same one.
+      - name: Set up Terraform
+        if: steps.creds.outputs.configured == 'true'
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
       - name: Run acceptance tests
         if: steps.creds.outputs.configured == 'true'
         run: make testacc

@@ -74,6 +74,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Terraform shows in the plan, and the apply reverts it. Secrets, the
   data-plane's own defaults and keys, and tables added to the source are not
   drift.
+- Import by name on every resource (`<environment>/<name>`), beside the id; a
+  name several objects share is refused with their ids.
+- Configuration generation (`terraform plan -generate-config-out`): an imported
+  connector, subscription or environment reads every option back, Kubernetes
+  Secret references as `secret_refs`, and applies without any change. Guide:
+  adopting objects created in the UI.
 - Examples and an acceptance test subscribing three IBM i tables and two
   MongoDB collections to one Iceberg target.
 

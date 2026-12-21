@@ -42,7 +42,7 @@ func TestAccConnectorResource(t *testing.T) {
 				// items_count is a server-side counter that moves on its own
 				// after create (the data-plane counts the connector's
 				// datamodels asynchronously).
-				ImportStateVerifyIgnore: []string{"json_configuration", "desired_state", "state_timeout", "items_count"},
+				ImportStateVerifyIgnore: []string{"json_configuration", "configuration", "desired_state", "state_timeout", "items_count"},
 			},
 		},
 	})

@@ -250,5 +250,9 @@ func (r *teamResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 
 // ImportState imports the resource state
 func (r *teamResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	id, ok := importID(ctx, r.client, "team", req.ID, teamIDsByName(r.client), &resp.Diagnostics)
+	if !ok {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)
 }

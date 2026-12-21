@@ -628,9 +628,9 @@ Not reported:
   the data-plane never drops a table on update, only when its datamodel is
   deleted, so an apply could not undo it. A configured table that was removed is
   reported, and the apply adds it back.
-- Changes made before the provider recorded anything: right after an import, or
-  after upgrading from a version without drift detection, the first refresh
-  takes the data-plane's configuration as the reference.
+- Changes made before the provider recorded anything: after upgrading from a
+  version without drift detection, the first refresh takes the data-plane's
+  configuration as the reference.
 
 ## Lifecycle control (`desired_state`)
 
@@ -767,8 +767,19 @@ in-place update) and records the new attributes in state.
 
 ## Import
 
-Connectors can be imported using their ID:
+Import by id, or by name:
 
-```bash
-terraform import popsink_connector.example <connector-id>
+```hcl
+import {
+  to = popsink_connector.example
+  id = "production/example" # or the id
+}
 ```
+
+A credential typed in the UI is imported as `"<redacted>"` in `configuration`,
+which keeps the stored value; a Kubernetes Secret reference is imported as
+`secret_refs`.
+
+`terraform plan -generate-config-out=generated.tf` then writes the
+configuration; see
+[Adopting objects created in the UI](../guides/adopting-existing-objects.md).

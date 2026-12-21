@@ -74,6 +74,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Terraform shows in the plan, and the apply reverts it. Secrets, the
   data-plane's own defaults and keys, and tables added to the source are not
   drift.
+- `auto_add_tables` on `popsink_connector`, for MySQL and MongoDB sources:
+  capture every eligible table, then each new one, and subscribe it to the
+  targets named. The tables the data-plane adds are not drift.
 - Import by name on every resource (`<environment>/<name>`), beside the id; a
   name several objects share is refused with their ids.
 - Configuration generation (`terraform plan -generate-config-out`): an imported

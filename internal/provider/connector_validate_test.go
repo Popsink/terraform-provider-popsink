@@ -71,5 +71,6 @@ func connectorModel(connectorType string) *connectorResourceModel {
 		SensitiveConfiguration:   types.MapNull(types.StringType),
 		SensitiveConfigurationWO: types.MapNull(types.StringType),
 		SecretRefs:               types.MapNull(types.ObjectType{AttrTypes: secretRefAttrTypes}),
+		AutoAddTables:            types.ObjectNull(autoAddTablesAttrTypes),
 	}
 }

@@ -87,12 +87,12 @@ func connectorConfiguration(ctx context.Context, model *connectorResourceModel) 
 	if !model.Configuration.IsNull() {
 		value, err := terraformValueToJSON(ctx, model.Configuration)
 		if err != nil {
-			diags.AddAttributeError(path.Root(attrConfiguration), "Invalid Connector Configuration", err.Error())
+			diags.AddAttributeError(path.Root(attrConfiguration), invalidConfigurationSummary, err.Error())
 			return nil, diags
 		}
 		object, ok := value.(map[string]any)
 		if !ok {
-			diags.AddAttributeError(path.Root(attrConfiguration), "Invalid Connector Configuration",
+			diags.AddAttributeError(path.Root(attrConfiguration), invalidConfigurationSummary,
 				"configuration must be an object, e.g. { host = \"...\", port = 446 }.")
 			return nil, diags
 		}
@@ -109,7 +109,7 @@ func connectorConfiguration(ctx context.Context, model *connectorResourceModel) 
 			continue
 		}
 		if source.value.IsUnknown() {
-			diags.AddAttributeError(path.Root(source.name), "Invalid Connector Configuration",
+			diags.AddAttributeError(path.Root(source.name), invalidConfigurationSummary,
 				fmt.Sprintf("%s is not known yet.", source.name))
 			continue
 		}
@@ -277,7 +277,7 @@ func validateConfigurationShape(ctx context.Context, model *connectorResourceMod
 		}
 		keys = v.Elements()
 	default:
-		diags.AddAttributeError(path.Root(attrConfiguration), "Invalid Connector Configuration",
+		diags.AddAttributeError(path.Root(attrConfiguration), invalidConfigurationSummary,
 			fmt.Sprintf("configuration must be an object, e.g. { host = \"...\", port = 446 }; got %s.",
 				model.Configuration.UnderlyingValue().Type(ctx)))
 		return
@@ -365,7 +365,7 @@ func addAPIErrorDiagnostics(diags *diag.Diagnostics, summary, prefix string, err
 		field := client.ValidationProblem{Location: location}.Field()
 		attributePath := configurationAttributePath(model, location)
 		if field == "" {
-			diags.AddAttributeError(attributePath, "Invalid Connector Configuration",
+			diags.AddAttributeError(attributePath, invalidConfigurationSummary,
 				fmt.Sprintf("The data-plane refused the configuration: %s", problem.Message))
 			continue
 		}

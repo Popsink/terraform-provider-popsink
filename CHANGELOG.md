@@ -74,6 +74,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Terraform shows in the plan, and the apply reverts it. Secrets, the
   data-plane's own defaults and keys, and tables added to the source are not
   drift.
+- Mirror bundles attached to each release, for Terraform and OpenTofu, and a
+  guide to install the provider without Internet access and check its signature
+  offline.
+- OpenTofu: the acceptance suite runs on its latest release too, and a guide
+  lists what differs from Terraform.
 - `auto_add_tables` on `popsink_connector`, for MySQL and MongoDB sources:
   capture every eligible table, then each new one, and subscribe it to the
   targets named. The tables the data-plane adds are not drift.

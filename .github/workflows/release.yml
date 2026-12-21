@@ -69,3 +69,23 @@ jobs:
         env:
           GPG_FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # For installs without Internet access. Attached to the draft before it is
+      # published; not in SHA256SUMS, where the registries would misread them.
+      - name: Attach the mirror bundles
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          test -f "dist/terraform-provider-popsink_${version}_SHA256SUMS.sig"
+          # The bundles carry this key: it must be the one that signed. An empty
+          # keyring holds no other.
+          GNUPGHOME="$(mktemp -d)"
+          export GNUPGHOME
+          gpg --batch --import popsink-release.asc
+          gpg --batch --verify \
+            "dist/terraform-provider-popsink_${version}_SHA256SUMS.sig" \
+            "dist/terraform-provider-popsink_${version}_SHA256SUMS"
+          scripts/mirror-bundle.sh dist "${version}"
+          gh release upload "${GITHUB_REF_NAME}" dist/popsink-mirror_*.zip

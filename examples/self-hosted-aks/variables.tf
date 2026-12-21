@@ -10,6 +10,12 @@ variable "popsink_base_url" {
   }
 }
 
+variable "popsink_ca_certificate_file" {
+  description = "A PEM file with the CA that issued the data-plane ingress's certificate, when it is a private CA; null to rely on the system's trusted roots."
+  type        = string
+  default     = null
+}
+
 variable "environment_name" {
   description = "The environment created in the control-plane, on which the API key has the admin role."
   type        = string

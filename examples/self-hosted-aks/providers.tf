@@ -3,6 +3,10 @@
 # so it never sits in a .tf or .tfvars file.
 provider "popsink" {
   base_url = var.popsink_base_url
+
+  # For an ingress whose certificate a private CA issued: that CA's
+  # certificate, trusted in addition to the system's roots.
+  ca_certificate = var.popsink_ca_certificate_file == null ? null : file(var.popsink_ca_certificate_file)
 }
 
 provider "azurerm" {

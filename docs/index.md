@@ -24,7 +24,8 @@ One of `api_key` or `token` is also required; they conflict with each other.
 - `api_key` (String, Sensitive) An organization API key issued by the control plane. Can also be set via the `POPSINK_API_KEY` environment variable. Conflicts with `token`.
 - `token` (String, Sensitive) A raw data-plane bearer token, for a standalone data-plane with no control plane. Can also be set via the `POPSINK_TOKEN` environment variable. Conflicts with `api_key`.
 - `control_plane_url` (String) The base URL of the control-plane API. Reserved for control-plane resources and not used yet. Can also be set via the `POPSINK_CONTROL_PLANE_URL` environment variable. Defaults to `https://control-plane-api.popsink.com/api`.
-- `insecure` (Boolean) Skip TLS certificate verification. Can also be set via the `POPSINK_INSECURE` environment variable. Defaults to `false`.
+- `insecure` (Boolean) Skip TLS certificate verification. Can also be set via the `POPSINK_INSECURE` environment variable. Defaults to `false`. Prefer `ca_certificate`.
+- `ca_certificate` (String) PEM-encoded CA certificates to trust, in addition to the system's, when verifying the data-plane's certificate. Can also be set via the `POPSINK_CA_CERTIFICATE` environment variable. See [TLS and proxies](#tls-and-proxies).
 
 ## Authentication
 
@@ -76,6 +77,32 @@ provider "popsink" {
 
 Set `token` or `POPSINK_TOKEN` only when no API key is set: the provider refuses
 a configuration that has both.
+
+## TLS and proxies
+
+The provider verifies the data-plane's certificate against the trust store of
+the machine that runs Terraform. For an ingress whose certificate a private CA
+issued, give that CA's certificate (or a bundle of several) in
+`ca_certificate`; it is trusted in addition to the system's roots:
+
+```hcl
+provider "popsink" {
+  base_url       = "https://popsink.internal.example.com/api"
+  ca_certificate = file("${path.module}/corporate-ca.pem")
+}
+```
+
+or, in CI:
+
+```bash
+export POPSINK_CA_CERTIFICATE="$(cat corporate-ca.pem)"
+```
+
+`insecure = true` skips verification altogether: the API key and the tokens
+then go to whoever answers on that address. Use it only to try things out.
+
+The provider reaches the data-plane through the proxy named by `HTTPS_PROXY`
+(or `HTTP_PROXY` for an `http://` URL), except for the hosts in `NO_PROXY`.
 
 ## Guides
 

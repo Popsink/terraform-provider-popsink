@@ -47,7 +47,9 @@ The steps below explain it and what to check at each stage.
     it, see [Iceberg target](https://docs.popsink.com/connectors/target/iceberg).
 - Network: the AKS cluster reaches the IBM i (port 446 and the host servers),
   MongoDB, Snowflake and ADLS; the machine that runs Terraform reaches the
-  data-plane ingress.
+  data-plane ingress, directly or through `HTTPS_PROXY`. If a private CA
+  issued the ingress's certificate, see [TLS and private
+  ingresses](#tls-and-private-ingresses).
 
 ## Step 1: create an organization API key
 
@@ -333,21 +335,35 @@ existing tables.
 ### TLS and private ingresses
 
 An ingress with a certificate from a private CA fails with `x509: certificate
-signed by unknown authority`. The provider uses the trust store of the machine
-that runs Terraform:
+signed by unknown authority`. Give the provider that CA's certificate (PEM; a
+bundle of several works too). It is trusted in addition to the system's
+roots:
 
-- **Linux** (CI agents, containers): add the CA to the system store
-  (`update-ca-certificates`), or point `SSL_CERT_FILE` at a bundle that
-  includes it.
-- **macOS**: add the CA to the System keychain and trust it.
-- **Windows**: import it into the *Trusted Root Certification Authorities*
-  store.
+```hcl
+provider "popsink" {
+  base_url       = var.popsink_base_url
+  ca_certificate = file("${path.module}/corporate-ca.pem")
+}
+```
 
-`insecure = true` (or `POPSINK_INSECURE=true`) skips certificate verification.
-The API key and the tokens are then sent to whoever answers on that address:
-use it only to try things out, never in CI.
+or, without changing the configuration (in CI, say):
+
+```bash
+export POPSINK_CA_CERTIFICATE="$(cat corporate-ca.pem)"
+```
+
+To get the CA from the cluster, look at the ingress's TLS Secret
+(`kubectl get ingress -n popsink -o yaml`, then the `ca.crt` key of that
+Secret when it has one), or ask whoever issued the certificate. A value that
+holds no certificate fails with `Invalid CA certificate`.
+
+`insecure = true` (or `POPSINK_INSECURE=true`) skips certificate verification
+altogether. The API key and the tokens are then sent to whoever answers on
+that address: use it only to try things out, never in CI. With both set,
+`insecure` wins and the provider warns.
 
 An internal ingress (a private IP, or an internal load balancer) is only
 reachable from inside the virtual network: run Terraform on a self-hosted CI
-agent or a VM in that network, or through a VPN. The provider connects
-directly and does not use `HTTPS_PROXY`.
+agent or a VM in that network, through a VPN, or through an HTTP proxy that
+reaches it. The provider uses the proxy in `HTTPS_PROXY`, except for the hosts
+in `NO_PROXY`.

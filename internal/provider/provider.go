@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"crypto/x509"
 	"os"
 	"strings"
 
@@ -31,6 +32,7 @@ type popsinkProviderModel struct {
 	Token           types.String `tfsdk:"token"`
 	ControlPlaneURL types.String `tfsdk:"control_plane_url"`
 	Insecure        types.Bool   `tfsdk:"insecure"`
+	CACertificate   types.String `tfsdk:"ca_certificate"`
 }
 
 // Provider attribute names.
@@ -39,6 +41,8 @@ const (
 	attrAPIKey          = "api_key"
 	attrToken           = "token"
 	attrControlPlaneURL = "control_plane_url"
+	attrInsecure        = "insecure"
+	attrCACertificate   = "ca_certificate"
 )
 
 // defaultControlPlaneURL is the API of the SaaS control plane.
@@ -87,9 +91,16 @@ func (p *popsinkProvider) Schema(ctx context.Context, req provider.SchemaRequest
 					"May also be provided via POPSINK_CONTROL_PLANE_URL environment variable.",
 				Optional: true,
 			},
-			"insecure": schema.BoolAttribute{
-				Description: "Skip TLS certificate verification. May also be provided via POPSINK_INSECURE environment variable.",
-				Optional:    true,
+			attrInsecure: schema.BoolAttribute{
+				Description: "Skip TLS certificate verification. Prefer `ca_certificate` for a data-plane whose certificate a " +
+					"private CA issued. May also be provided via POPSINK_INSECURE environment variable.",
+				Optional: true,
+			},
+			attrCACertificate: schema.StringAttribute{
+				Description: "PEM-encoded CA certificates to trust, in addition to the system's, when verifying the " +
+					"data-plane's certificate: for an ingress whose certificate a private CA issued. " +
+					"For example `file(\"ca.pem\")`. May also be provided via POPSINK_CA_CERTIFICATE environment variable.",
+				Optional: true,
 			},
 		},
 	}
@@ -103,6 +114,9 @@ type providerSettings struct {
 	token           string
 	controlPlaneURL string
 	insecure        bool
+	// rootCAs is the system's trusted roots plus ca_certificate; nil when
+	// ca_certificate is unset, to use the system's roots.
+	rootCAs *x509.CertPool
 }
 
 // resolveSettings merges the provider block over the environment and checks the
@@ -117,9 +131,11 @@ func resolveSettings(config popsinkProviderModel, getenv func(string) string) (p
 		controlPlaneURL: getenv("POPSINK_CONTROL_PLANE_URL"),
 		insecure:        getenv("POPSINK_INSECURE") == "true",
 	}
+	caCertificate := getenv("POPSINK_CA_CERTIFICATE")
 
 	for name, v := range map[string]types.String{
 		attrBaseURL: config.BaseURL, attrAPIKey: config.APIKey, attrToken: config.Token, attrControlPlaneURL: config.ControlPlaneURL,
+		attrCACertificate: config.CACertificate,
 	} {
 		if v.IsUnknown() {
 			diags.AddAttributeError(path.Root(name), "Unknown provider value",
@@ -148,6 +164,22 @@ func resolveSettings(config popsinkProviderModel, getenv func(string) string) (p
 	}
 	if !config.Insecure.IsNull() {
 		s.insecure = config.Insecure.ValueBool()
+	}
+	if !config.CACertificate.IsNull() {
+		caCertificate = config.CACertificate.ValueString()
+	}
+	if strings.TrimSpace(caCertificate) != "" {
+		pool, err := client.RootCAsWithPEM(caCertificate)
+		if err != nil {
+			diags.AddAttributeError(path.Root(attrCACertificate), "Invalid CA certificate",
+				"The provider cannot read ca_certificate (or POPSINK_CA_CERTIFICATE): "+err.Error()+".")
+		}
+		s.rootCAs = pool
+		if s.insecure {
+			diags.AddAttributeWarning(path.Root(attrInsecure), "TLS verification disabled",
+				"insecure is true, so the data-plane's certificate is not verified and ca_certificate has no effect. "+
+					"Unset insecure to verify the certificate against ca_certificate.")
+		}
 	}
 	s.baseURL = strings.TrimRight(s.baseURL, "/")
 	s.controlPlaneURL = strings.TrimRight(s.controlPlaneURL, "/")
@@ -199,10 +231,15 @@ func (p *popsinkProvider) Configure(ctx context.Context, req provider.ConfigureR
 		return
 	}
 
+	var opts []client.Option
+	if settings.rootCAs != nil {
+		opts = append(opts, client.WithRootCAs(settings.rootCAs))
+	}
+
 	var c *client.Client
 	if settings.apiKey != "" {
 		var err error
-		c, err = client.NewClientWithAPIKey(ctx, settings.baseURL, settings.apiKey, settings.insecure)
+		c, err = client.NewClientWithAPIKey(ctx, settings.baseURL, settings.apiKey, settings.insecure, opts...)
 		if err != nil {
 			resp.Diagnostics.AddAttributeError(
 				path.Root(attrAPIKey),
@@ -212,7 +249,7 @@ func (p *popsinkProvider) Configure(ctx context.Context, req provider.ConfigureR
 			return
 		}
 	} else {
-		c = client.NewClient(settings.baseURL, settings.token, settings.insecure)
+		c = client.NewClient(settings.baseURL, settings.token, settings.insecure, opts...)
 	}
 
 	// Make the client available to resources and data sources

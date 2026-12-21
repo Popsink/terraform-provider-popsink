@@ -2,6 +2,9 @@ package provider
 
 import (
 	"context"
+	"encoding/pem"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/provider"
@@ -153,4 +156,68 @@ func TestProviderSchema_APIKeyIsSensitive(t *testing.T) {
 	if _, ok := resp.Schema.Attributes["control_plane_url"]; !ok {
 		t.Error("schema has no control_plane_url attribute")
 	}
+}
+
+// testCA is a PEM-encoded certificate, as a private CA's would be.
+func testCA(t *testing.T) string {
+	t.Helper()
+	server := httptest.NewTLSServer(http.NotFoundHandler())
+	t.Cleanup(server.Close)
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
+}
+
+func TestResolveSettings_CACertificate(t *testing.T) {
+	ca := testCA(t)
+	base := popsinkProviderModel{BaseURL: types.StringValue("https://dp.example.com/api"), APIKey: types.StringValue("psk_x")}
+
+	t.Run("unset uses the system roots", func(t *testing.T) {
+		s, diags := resolveSettings(base, envFrom(nil))
+		if diags.HasError() || s.rootCAs != nil {
+			t.Fatalf("rootCAs = %v, diags = %v; want nil and no error", s.rootCAs, diags)
+		}
+	})
+
+	t.Run("from the provider block", func(t *testing.T) {
+		config := base
+		config.CACertificate = types.StringValue(ca)
+		s, diags := resolveSettings(config, envFrom(nil))
+		if diags.HasError() || s.rootCAs == nil {
+			t.Fatalf("rootCAs = %v, diags = %v; want a pool", s.rootCAs, diags)
+		}
+	})
+
+	t.Run("from POPSINK_CA_CERTIFICATE", func(t *testing.T) {
+		s, diags := resolveSettings(base, envFrom(map[string]string{"POPSINK_CA_CERTIFICATE": ca}))
+		if diags.HasError() || s.rootCAs == nil {
+			t.Fatalf("rootCAs = %v, diags = %v; want a pool", s.rootCAs, diags)
+		}
+	})
+
+	t.Run("not a certificate", func(t *testing.T) {
+		config := base
+		config.CACertificate = types.StringValue("ca.pem")
+		_, diags := resolveSettings(config, envFrom(nil))
+		if !diags.HasError() || diags.Errors()[0].Summary() != "Invalid CA certificate" {
+			t.Fatalf("diags = %v, want Invalid CA certificate", diags)
+		}
+	})
+
+	t.Run("with insecure warns", func(t *testing.T) {
+		config := base
+		config.CACertificate = types.StringValue(ca)
+		config.Insecure = types.BoolValue(true)
+		_, diags := resolveSettings(config, envFrom(nil))
+		if diags.HasError() || diags.WarningsCount() != 1 {
+			t.Fatalf("diags = %v, want one warning", diags)
+		}
+	})
+
+	t.Run("unknown", func(t *testing.T) {
+		config := base
+		config.CACertificate = types.StringUnknown()
+		_, diags := resolveSettings(config, envFrom(nil))
+		if !diags.HasError() || diags.Errors()[0].Summary() != "Unknown provider value" {
+			t.Fatalf("diags = %v, want an unknown-value error", diags)
+		}
+	})
 }

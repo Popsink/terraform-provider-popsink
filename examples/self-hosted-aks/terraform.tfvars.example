@@ -2,6 +2,7 @@
 # read from POPSINK_API_KEY, the connector credentials from Key Vault.
 
 popsink_base_url = "https://popsink.example.com/api"
+# popsink_ca_certificate_file = "corporate-ca.pem"   # private CA only
 environment_name = "production"
 team_name        = "erp-replication"
 run              = false

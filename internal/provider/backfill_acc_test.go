@@ -2,6 +2,7 @@ package provider
 
 import (
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"testing"
@@ -34,7 +35,7 @@ resource "terraform_data" "reload" {
 }
 
 // startFakeDataPlane serves f and returns the provider block to reach it.
-func startFakeDataPlane(t *testing.T, f *fakeBackfills) string {
+func startFakeDataPlane(t *testing.T, f http.Handler) string {
 	t.Helper()
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)

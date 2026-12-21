@@ -70,6 +70,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the data-plane's reason when the backfill is refused or fails.
 - `popsink_backfill_run` resource: the same backfill for older Terraform and
   OpenTofu, started once per value of `trigger`.
+- Drift detection on `popsink_connector`: a configuration field changed outside
+  Terraform shows in the plan, and the apply reverts it. Secrets, the
+  data-plane's own defaults and keys, and tables added to the source are not
+  drift.
 - Examples and an acceptance test subscribing three IBM i tables and two
   MongoDB collections to one Iceberg target.
 

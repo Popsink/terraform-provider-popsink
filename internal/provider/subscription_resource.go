@@ -53,7 +53,6 @@ type subscriptionResourceModel struct {
 	ErrorTableName     types.String        `tfsdk:"error_table_name"`
 	ErrorTableTargetID types.String        `tfsdk:"error_table_target_id"`
 	TargetTableName    types.String        `tfsdk:"target_table_name"`
-	Backfill           types.Bool          `tfsdk:"backfill"`
 	DesiredState       types.String        `tfsdk:"desired_state"`
 	Status             types.String        `tfsdk:"status"`
 	ConfigHash         types.String        `tfsdk:"config_hash"`
@@ -81,7 +80,7 @@ func (r *subscriptionResource) Schema(ctx context.Context, req resource.SchemaRe
 				Description: "The name of the subscription.",
 				Required:    true,
 			},
-			"datamodel_id": schema.StringAttribute{
+			attrDatamodelID: schema.StringAttribute{
 				Description: "The ID of the datamodel (source table) this subscription reads from: " +
 					"`data.popsink_datamodel.<name>.id`. Changing this forces a new subscription.",
 				Required: true,
@@ -89,7 +88,7 @@ func (r *subscriptionResource) Schema(ctx context.Context, req resource.SchemaRe
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
-			"target_connector_id": schema.StringAttribute{
+			attrTargetConnectorID: schema.StringAttribute{
 				Description: "The ID of the target connector this subscription delivers to. Changing this forces a new subscription.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
@@ -146,15 +145,6 @@ func (r *subscriptionResource) Schema(ctx context.Context, req resource.SchemaRe
 				Computed: true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"backfill": schema.BoolAttribute{
-				Description:        "Ignored: the data-plane no longer backfills on subscription save (#5284).",
-				DeprecationMessage: "backfill is ignored by the data-plane and no longer sent; remove it.",
-				Optional:           true,
-				Computed:           true,
-				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
 				},
 			},
 			attrDesiredState: schema.StringAttribute{
@@ -530,11 +520,6 @@ func (r *subscriptionResource) mapToState(model *subscriptionResourceModel, sub 
 	model.ErrorTableName = types.StringValue(sub.ErrorTableName)
 	model.ConsumerID = nullableString(sub.ConsumerID)
 	model.ErrorTableTargetID = nullableString(sub.ErrorTableTargetID)
-
-	// Ignored by the data-plane: kept as configured, false when unset.
-	if model.Backfill.IsNull() || model.Backfill.IsUnknown() {
-		model.Backfill = types.BoolValue(false)
-	}
 
 	if sub.Enabled {
 		model.DesiredState = types.StringValue(desiredStateRunning)

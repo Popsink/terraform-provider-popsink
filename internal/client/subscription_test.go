@@ -174,7 +174,7 @@ func TestSubscriptionUpdateBody(t *testing.T) {
 	}
 }
 
-// TestSubscriptionCreateBody checks that backfill is no longer sent and that
+// TestSubscriptionCreateBody checks the body of a minimal create, and that
 // an unset target table is left to the data-plane.
 func TestSubscriptionCreateBody(t *testing.T) {
 	raw, err := json.Marshal(&SubscriptionCreate{Name: "n", DatamodelID: "dm", TargetConnectorID: "t"})

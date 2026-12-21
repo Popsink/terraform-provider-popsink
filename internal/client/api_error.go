@@ -30,6 +30,19 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("%s failed with status %d: %s", request, e.StatusCode, string(e.Body))
 }
 
+// Detail returns the reason the data-plane gives as a plain string,
+// {"detail": "..."}, or "" when the body has another shape.
+func (e *APIError) Detail() string {
+	var envelope struct {
+		Detail json.RawMessage `json:"detail"`
+	}
+	var text string
+	if json.Unmarshal(e.Body, &envelope) != nil || json.Unmarshal(envelope.Detail, &text) != nil {
+		return ""
+	}
+	return text
+}
+
 // ValidationProblem is one reason the data-plane refused a request body.
 type ValidationProblem struct {
 	// Location is the path to the refused value inside the request body, without

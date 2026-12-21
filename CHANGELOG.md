@@ -64,6 +64,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outside Terraform shows in the plan.
 - `iceberg` on `popsink_subscription`: metadata columns, format version,
   partition spec and table properties of an Iceberg target's table.
+- `popsink_backfill` action (Terraform 1.14 or later): load the rows a source
+  table already holds into its destination, from an `action_trigger` or with
+  `terraform apply -invoke`. It waits for the end of the load, and fails with
+  the data-plane's reason when the backfill is refused or fails.
+- `popsink_backfill_run` resource: the same backfill for older Terraform and
+  OpenTofu, started once per value of `trigger`.
 - Examples and an acceptance test subscribing three IBM i tables and two
   MongoDB collections to one Iceberg target.
 
@@ -102,10 +108,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with "Provider produced inconsistent result after apply": `status` and
   `items_count` are now unknown in the plan of an update.
 
+### Removed
+
+- **Breaking:** `backfill` on `popsink_subscription`, which the data-plane
+  ignores. Remove it from the configuration, and use the `popsink_backfill`
+  action or the `popsink_backfill_run` resource.
+
 ### Deprecated
 
-- `backfill` on `popsink_subscription`: the data-plane ignores it since #5284
-  and the provider no longer sends it.
 - `json_configuration` on `popsink_connector`: use `configuration` and
   `sensitive_configuration`. It keeps working; exactly one of `configuration`
   and `json_configuration` may be set.

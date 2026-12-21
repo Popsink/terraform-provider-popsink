@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/action"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -17,8 +18,11 @@ import (
 	"github.com/popsink/terraform-provider-popsink/internal/client"
 )
 
-// Ensure the implementation satisfies the provider.Provider interface
-var _ provider.Provider = &popsinkProvider{}
+// Ensure the implementation satisfies the provider interfaces
+var (
+	_ provider.Provider            = &popsinkProvider{}
+	_ provider.ProviderWithActions = &popsinkProvider{}
+)
 
 // popsinkProvider defines the provider implementation
 type popsinkProvider struct {
@@ -252,9 +256,10 @@ func (p *popsinkProvider) Configure(ctx context.Context, req provider.ConfigureR
 		c = client.NewClient(settings.baseURL, settings.token, settings.insecure, opts...)
 	}
 
-	// Make the client available to resources and data sources
+	// Make the client available to resources, data sources and actions
 	resp.DataSourceData = c
 	resp.ResourceData = c
+	resp.ActionData = c
 
 	tflog.Info(ctx, "Configured Popsink client", map[string]any{
 		"base_url":          settings.baseURL,
@@ -272,6 +277,7 @@ func (p *popsinkProvider) Resources(ctx context.Context) []func() resource.Resou
 		NewConnectorResource,
 		NewSubscriptionResource,
 		NewDatamodelResource,
+		NewBackfillRunResource,
 	}
 }
 
@@ -283,5 +289,12 @@ func (p *popsinkProvider) DataSources(ctx context.Context) []func() datasource.D
 		NewConnectorDataSource,
 		NewDatamodelDataSource,
 		NewPipelineDataSource,
+	}
+}
+
+// Actions returns the provider's actions (Terraform 1.14 and later)
+func (p *popsinkProvider) Actions(ctx context.Context) []func() action.Action {
+	return []func() action.Action{
+		NewBackfillAction,
 	}
 }

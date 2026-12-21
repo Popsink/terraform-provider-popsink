@@ -1,0 +1,1222 @@
+{
+ "$defs": {
+  "ValueFromBlock": {
+   "description": "Wrapper marking a field value as a reference to an existing K8s secret.\n\nThe shape ``{\"valueFrom\": {\"secretName\": \"...\", \"key\": \"...\"}}`` is the\nonly legitimate non-literal form \u2014 anything else is rejected by Pydantic\nunion validation.",
+   "properties": {
+    "valueFrom": {
+     "$ref": "#/$defs/ValueFromKeyRef"
+    }
+   },
+   "required": [
+    "valueFrom"
+   ],
+   "title": "ValueFromBlock",
+   "type": "object"
+  },
+  "ValueFromKeyRef": {
+   "description": "Inner payload of a ``valueFrom`` block \u2014 names match the JSON wire format.",
+   "properties": {
+    "secretName": {
+     "description": "Name of the K8s secret in the worker namespace.",
+     "title": "Secretname",
+     "type": "string"
+    },
+    "key": {
+     "description": "Key inside the secret to read.",
+     "title": "Key",
+     "type": "string"
+    }
+   },
+   "required": [
+    "secretName",
+    "key"
+   ],
+   "title": "ValueFromKeyRef",
+   "type": "object"
+  }
+ },
+ "description": "Wire-format request body for the Iceberg target pre-flight route.",
+ "properties": {
+  "s3_secret_access_key": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "$ref": "#/$defs/ValueFromBlock"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "S3 Secret Access Key",
+   "writeOnly": true,
+   "x-secret": true
+  },
+  "s3_session_token": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "$ref": "#/$defs/ValueFromBlock"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "S3 Session Token",
+   "writeOnly": true,
+   "x-secret": true
+  },
+  "adls_connection_string": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "$ref": "#/$defs/ValueFromBlock"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "Adls Connection String",
+   "writeOnly": true,
+   "x-secret": true
+  },
+  "adls_account_key": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "$ref": "#/$defs/ValueFromBlock"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "Adls Account Key",
+   "writeOnly": true,
+   "x-secret": true
+  },
+  "adls_client_secret": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "$ref": "#/$defs/ValueFromBlock"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "Adls Client Secret",
+   "writeOnly": true,
+   "x-secret": true
+  },
+  "gcs_credentials_json": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "$ref": "#/$defs/ValueFromBlock"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "Gcs Credentials Json",
+   "writeOnly": true,
+   "x-secret": true
+  },
+  "storage_type": {
+   "anyOf": [
+    {
+     "enum": [
+      "s3",
+      "adls",
+      "gcs"
+     ],
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "static: s3, adls or gcs.",
+   "title": "Storage Type"
+  },
+  "storage_auth": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "static: s3 access_key | assume_role | ambient; adls connection_string | account_key | service_principal; gcs service_account | ambient.",
+   "title": "Storage Auth"
+  },
+  "s3_access_key_id": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "S3 Access Key Id"
+  },
+  "s3_role_arn": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "S3 Role Arn"
+  },
+  "s3_external_id": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "S3 External Id"
+  },
+  "s3_session_name": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "S3 Session Name"
+  },
+  "s3_region": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "S3 Region"
+  },
+  "s3_endpoint": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "An S3-compatible endpoint, e.g. MinIO.",
+   "title": "S3 Endpoint"
+  },
+  "s3_path_style_access": {
+   "default": false,
+   "description": "Path-style addressing, for most S3-compatible stores.",
+   "title": "S3 Path Style Access",
+   "type": "boolean"
+  },
+  "adls_account_name": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "Adls Account Name"
+  },
+  "adls_tenant_id": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "Adls Tenant Id"
+  },
+  "adls_client_id": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "Adls Client Id"
+  },
+  "adls_authority_host": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "Adls Authority Host"
+  },
+  "adls_http_proxy": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "adls service_principal: HTTP(S) proxy for the Entra ID token call only (login.microsoftonline.com); storage and in-cluster traffic stay direct.",
+   "examples": [
+    "http://proxy.company.com:8080"
+   ],
+   "title": "Adls Http Proxy"
+  },
+  "gcs_project_id": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "Gcs Project Id"
+  },
+  "catalog_type": {
+   "default": "rest",
+   "description": "Which catalog registers the tables: rest, glue, s3tables, sql or hms.",
+   "enum": [
+    "rest",
+    "glue",
+    "s3tables",
+    "sql",
+    "hms"
+   ],
+   "title": "Catalog Type",
+   "type": "string"
+  },
+  "namespace": {
+   "description": "Namespace the tables are created in; dot-separated for a nested one (REST and SQL only).",
+   "examples": [
+    "bronze",
+    "popsink.bronze"
+   ],
+   "title": "Namespace",
+   "type": "string"
+  },
+  "create_namespace_if_missing": {
+   "default": false,
+   "description": "Create the namespace when absent. Off by default: creating one is the catalog administrator's call.",
+   "title": "Create Namespace If Missing",
+   "type": "boolean"
+  },
+  "namespace_location": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "The namespace's storage location, so new tables land at '{namespace_location}/{table}' instead of the catalog's default under the warehouse. Existing tables keep theirs, and clearing it later does not move the namespace back. Not for s3tables or hms.",
+   "examples": [
+    "abfss://lake@acct.dfs.core.windows.net/popsink/popsink.db"
+   ],
+   "title": "Namespace Location"
+  },
+  "catalog_uri": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "REST: base URI of the catalog, without '/v1'.",
+   "title": "Catalog Uri"
+  },
+  "warehouse": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "REST: the catalog's warehouse name. Glue, SQL, HMS: the storage location tables are created under.",
+   "examples": [
+    "popsink_catalog",
+    "s3://lake/warehouse"
+   ],
+   "title": "Warehouse"
+  },
+  "auth_mode": {
+   "default": "oauth2",
+   "description": "REST: oauth2, bearer or none.",
+   "enum": [
+    "oauth2",
+    "bearer",
+    "none"
+   ],
+   "title": "Auth Mode",
+   "type": "string"
+  },
+  "oauth2_client_id": {
+   "default": "",
+   "description": "REST oauth2: the principal's client id; empty for a catalog that takes the secret alone (Horizon).",
+   "title": "Oauth2 Client Id",
+   "type": "string"
+  },
+  "oauth2_server_uri": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "REST oauth2: token endpoint; '{catalog_uri}/v1/oauth/tokens' when empty.",
+   "title": "Oauth2 Server Uri"
+  },
+  "scope": {
+   "default": "PRINCIPAL_ROLE:ALL",
+   "description": "REST oauth2: the scope requested.",
+   "title": "Scope",
+   "type": "string"
+  },
+  "extra_headers": {
+   "additionalProperties": {
+    "type": "string"
+   },
+   "description": "REST: headers sent on every catalog request, e.g. a realm. Not secret.",
+   "title": "Extra Headers",
+   "type": "object"
+  },
+  "table_bucket_arn": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "S3 Tables: the table bucket's ARN.",
+   "title": "Table Bucket Arn"
+  },
+  "region": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Glue, S3 Tables: the AWS region.",
+   "title": "Region"
+  },
+  "endpoint": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Glue, S3 Tables: an endpoint other than AWS's own.",
+   "title": "Endpoint"
+  },
+  "aws_auth": {
+   "default": "ambient",
+   "description": "Glue, S3 Tables: the pod's AWS identity (IRSA, Pod Identity) or a static access key.",
+   "enum": [
+    "ambient",
+    "access_key"
+   ],
+   "title": "Aws Auth",
+   "type": "string"
+  },
+  "aws_access_key_id": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Glue, S3 Tables: access key id.",
+   "title": "Aws Access Key Id"
+  },
+  "catalog_name": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "SQL: the name the catalog's rows are keyed by; the connector's id when empty.",
+   "title": "Catalog Name"
+  },
+  "metastore_uri": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "HMS: the Thrift address, host:port.",
+   "title": "Metastore Uri"
+  },
+  "storage_mode": {
+   "anyOf": [
+    {
+     "enum": [
+      "vended",
+      "static"
+     ],
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "vended (REST only: the catalog hands a key per table) or static; vended for REST when empty.",
+   "title": "Storage Mode"
+  },
+  "format_version": {
+   "default": 2,
+   "description": "Iceberg format version new tables are created in.",
+   "enum": [
+    2,
+    3
+   ],
+   "title": "Format Version",
+   "type": "integer"
+  },
+  "table_properties": {
+   "additionalProperties": {
+    "type": "string"
+   },
+   "description": "Properties new tables are created with, e.g. write.parquet.compression-codec.",
+   "title": "Table Properties",
+   "type": "object"
+  },
+  "custom_transformation": {
+   "default": "none",
+   "description": "Extra columns on every row of every subscription. landing_zone: LZ_HDR_SQ, LDTS, CHANGE_OPER, KAFKA_TS, KAFKA_PARTITION, KAFKA_OFFSET, as the previous Iceberg target wrote them.",
+   "enum": [
+    "none",
+    "landing_zone"
+   ],
+   "title": "Custom Transformation",
+   "type": "string"
+  },
+  "snowflake_account_url": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Any catalog but Horizon: the Snowflake account each keyed table's <T>_CURRENT view is created in. Set with every other snowflake_* field and snowflake_token, or with none.",
+   "examples": [
+    "https://myorg-myaccount.snowflakecomputing.com"
+   ],
+   "title": "Snowflake Account Url"
+  },
+  "snowflake_role": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "The role that creates the views.",
+   "title": "Snowflake Role"
+  },
+  "snowflake_linked_database": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "The catalog-linked database Snowflake reads this catalog through, spelled as Snowflake stores it.",
+   "title": "Snowflake Linked Database"
+  },
+  "snowflake_view_database": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "An ordinary database the views are created in (a catalog-linked one accepts none).",
+   "title": "Snowflake View Database"
+  },
+  "snowflake_view_schema": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "The schema of snowflake_view_database the views go to, unless a subscription names one.",
+   "title": "Snowflake View Schema"
+  },
+  "snowflake_view_refresh_delay_s": {
+   "anyOf": [
+    {
+     "minimum": 0,
+     "type": "integer"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Seconds a view waits before its rebuild after the table gains a column, for the catalog-linked database to show it; 120 when empty.",
+   "title": "Snowflake View Refresh Delay S"
+  },
+  "horizon_current_state_view": {
+   "default": false,
+   "description": "Snowflake Horizon only: keep a <T>_CURRENT view beside each keyed table, with the catalog's own credential and role, which then needs CREATE VIEW on the schema.",
+   "title": "Horizon Current State View",
+   "type": "boolean"
+  },
+  "maintenance_enabled": {
+   "default": true,
+   "description": "Run the scheduled maintenance: compaction, snapshot expiry and orphan-file cleanup.",
+   "title": "Maintenance Enabled",
+   "type": "boolean"
+  },
+  "maintenance_schedule": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Cron schedule of the maintenance, in UTC; a daily time derived from the connector id when empty.",
+   "examples": [
+    "17 3 * * *",
+    "@daily"
+   ],
+   "title": "Maintenance Schedule"
+  },
+  "purge_deleted_rows": {
+   "default": false,
+   "description": "Delete every row of a key whose latest event is a delete, so its bytes leave storage once the snapshots before the purge expire.",
+   "title": "Purge Deleted Rows",
+   "type": "boolean"
+  },
+  "snapshot_retention_hours": {
+   "default": 168,
+   "description": "Expire snapshots older than this, except the last snapshot_retain_last ones.",
+   "maximum": 8760,
+   "minimum": 1,
+   "title": "Snapshot Retention Hours",
+   "type": "integer"
+  },
+  "snapshot_retain_last": {
+   "default": 20,
+   "description": "Snapshots always kept, whatever their age.",
+   "maximum": 1000,
+   "minimum": 1,
+   "title": "Snapshot Retain Last",
+   "type": "integer"
+  },
+  "orphan_grace_hours": {
+   "default": 72,
+   "description": "Delete an unreferenced file only once older than this; never under 24, an in-flight commit's files.",
+   "maximum": 8760,
+   "minimum": 24,
+   "title": "Orphan Grace Hours",
+   "type": "integer"
+  },
+  "compaction_target_file_mb": {
+   "default": 128,
+   "description": "Size compaction packs small data files into.",
+   "maximum": 2048,
+   "minimum": 8,
+   "title": "Compaction Target File Mb",
+   "type": "integer"
+  },
+  "compaction_min_files": {
+   "default": 5,
+   "description": "Small files a partition needs before it is compacted.",
+   "maximum": 1000,
+   "minimum": 2,
+   "title": "Compaction Min Files",
+   "type": "integer"
+  },
+  "merged_table": {
+   "default": false,
+   "description": "Keep <TABLE>_MERGED beside each keyed table: one row per key, its latest change, deletes removed, refreshed on merge_schedule. A table whose subscriptions resolve no key gets none. Needs maintenance_enabled: only the maintenance expires the copies each refresh leaves.",
+   "title": "Merged Table",
+   "type": "boolean"
+  },
+  "merge_schedule": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Cron schedule of the merged tables' refresh, in UTC; when empty, every 15 minutes from a minute derived from the connector, so a cluster's refreshes do not all start together.",
+   "examples": [
+    "*/15 * * * *",
+    "0 * * * *"
+   ],
+   "title": "Merge Schedule"
+  },
+  "merged_table_buckets": {
+   "anyOf": [
+    {
+     "maximum": 1024,
+     "minimum": 1,
+     "type": "integer"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Buckets a merged table is partitioned into on its key column of most distinct values, applied when it is created; when empty, one per 2 million rows of the table's history, at least 16. A refresh rewrites only the buckets its changes fall in, one bucket in memory at a time.",
+   "title": "Merged Table Buckets"
+  },
+  "oauth2_client_secret": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "$ref": "#/$defs/ValueFromBlock"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "Oauth2 Client Secret",
+   "writeOnly": true,
+   "x-secret": true
+  },
+  "token": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "$ref": "#/$defs/ValueFromBlock"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "Token",
+   "writeOnly": true,
+   "x-secret": true
+  },
+  "aws_secret_access_key": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "$ref": "#/$defs/ValueFromBlock"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "Aws Secret Access Key",
+   "writeOnly": true,
+   "x-secret": true
+  },
+  "aws_session_token": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "$ref": "#/$defs/ValueFromBlock"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "Aws Session Token",
+   "writeOnly": true,
+   "x-secret": true
+  },
+  "database_url": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "$ref": "#/$defs/ValueFromBlock"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "Database Url",
+   "writeOnly": true,
+   "x-secret": true
+  },
+  "snowflake_token": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "$ref": "#/$defs/ValueFromBlock"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "Snowflake Token",
+   "writeOnly": true,
+   "x-secret": true
+  }
+ },
+ "required": [
+  "namespace"
+ ],
+ "title": "IcebergTargetCredentialsRequest",
+ "type": "object",
+ "allOf": [
+  {
+   "if": {
+    "properties": {
+     "catalog_type": {
+      "const": "rest"
+     }
+    }
+   },
+   "then": {
+    "required": [
+     "catalog_uri",
+     "warehouse"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "catalog_type": {
+      "const": "glue"
+     }
+    },
+    "required": [
+     "catalog_type"
+    ]
+   },
+   "then": {
+    "required": [
+     "warehouse"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "catalog_type": {
+      "const": "s3tables"
+     }
+    },
+    "required": [
+     "catalog_type"
+    ]
+   },
+   "then": {
+    "required": [
+     "table_bucket_arn"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "catalog_type": {
+      "const": "sql"
+     }
+    },
+    "required": [
+     "catalog_type"
+    ]
+   },
+   "then": {
+    "required": [
+     "warehouse"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "catalog_type": {
+      "const": "hms"
+     }
+    },
+    "required": [
+     "catalog_type"
+    ]
+   },
+   "then": {
+    "required": [
+     "metastore_uri",
+     "warehouse"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "catalog_type": {
+      "const": "rest"
+     },
+     "auth_mode": {
+      "const": "oauth2"
+     }
+    }
+   },
+   "then": {
+    "required": [
+     "oauth2_client_secret"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "catalog_type": {
+      "const": "rest"
+     },
+     "auth_mode": {
+      "const": "bearer"
+     }
+    },
+    "required": [
+     "auth_mode"
+    ]
+   },
+   "then": {
+    "required": [
+     "token"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "catalog_type": {
+      "const": "glue"
+     },
+     "aws_auth": {
+      "const": "access_key"
+     }
+    },
+    "required": [
+     "catalog_type",
+     "aws_auth"
+    ]
+   },
+   "then": {
+    "required": [
+     "aws_access_key_id",
+     "aws_secret_access_key"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "catalog_type": {
+      "const": "s3tables"
+     },
+     "aws_auth": {
+      "const": "access_key"
+     }
+    },
+    "required": [
+     "catalog_type",
+     "aws_auth"
+    ]
+   },
+   "then": {
+    "required": [
+     "aws_access_key_id",
+     "aws_secret_access_key"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "storage_mode": {
+      "const": "static"
+     }
+    },
+    "required": [
+     "storage_mode"
+    ]
+   },
+   "then": {
+    "required": [
+     "storage_type",
+     "storage_auth"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "storage_mode": {
+      "const": "static"
+     },
+     "storage_type": {
+      "const": "s3"
+     },
+     "storage_auth": {
+      "const": "access_key"
+     }
+    },
+    "required": [
+     "storage_mode",
+     "storage_type",
+     "storage_auth"
+    ]
+   },
+   "then": {
+    "required": [
+     "s3_access_key_id",
+     "s3_secret_access_key"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "storage_mode": {
+      "const": "static"
+     },
+     "storage_type": {
+      "const": "s3"
+     },
+     "storage_auth": {
+      "const": "assume_role"
+     }
+    },
+    "required": [
+     "storage_mode",
+     "storage_type",
+     "storage_auth"
+    ]
+   },
+   "then": {
+    "required": [
+     "s3_role_arn"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "storage_mode": {
+      "const": "static"
+     },
+     "storage_type": {
+      "const": "adls"
+     },
+     "storage_auth": {
+      "const": "connection_string"
+     }
+    },
+    "required": [
+     "storage_mode",
+     "storage_type",
+     "storage_auth"
+    ]
+   },
+   "then": {
+    "required": [
+     "adls_connection_string"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "storage_mode": {
+      "const": "static"
+     },
+     "storage_type": {
+      "const": "adls"
+     },
+     "storage_auth": {
+      "const": "account_key"
+     }
+    },
+    "required": [
+     "storage_mode",
+     "storage_type",
+     "storage_auth"
+    ]
+   },
+   "then": {
+    "required": [
+     "adls_account_name",
+     "adls_account_key"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "storage_mode": {
+      "const": "static"
+     },
+     "storage_type": {
+      "const": "adls"
+     },
+     "storage_auth": {
+      "const": "service_principal"
+     }
+    },
+    "required": [
+     "storage_mode",
+     "storage_type",
+     "storage_auth"
+    ]
+   },
+   "then": {
+    "required": [
+     "adls_account_name",
+     "adls_tenant_id",
+     "adls_client_id",
+     "adls_client_secret"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "storage_mode": {
+      "const": "static"
+     },
+     "storage_type": {
+      "const": "gcs"
+     },
+     "storage_auth": {
+      "const": "service_account"
+     }
+    },
+    "required": [
+     "storage_mode",
+     "storage_type",
+     "storage_auth"
+    ]
+   },
+   "then": {
+    "required": [
+     "gcs_credentials_json"
+    ]
+   }
+  }
+ ]
+}

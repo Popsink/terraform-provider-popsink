@@ -37,6 +37,8 @@ type Client struct {
 	now         func() time.Time
 
 	backfillMu sync.Mutex
+
+	configSchemas configSchemas
 }
 
 // Option adjusts the HTTP transport of a Client.

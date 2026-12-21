@@ -1,0 +1,274 @@
+{
+ "$defs": {
+  "ValueFromBlock": {
+   "description": "Wrapper marking a field value as a reference to an existing K8s secret.\n\nThe shape ``{\"valueFrom\": {\"secretName\": \"...\", \"key\": \"...\"}}`` is the\nonly legitimate non-literal form \u2014 anything else is rejected by Pydantic\nunion validation.",
+   "properties": {
+    "valueFrom": {
+     "$ref": "#/$defs/ValueFromKeyRef"
+    }
+   },
+   "required": [
+    "valueFrom"
+   ],
+   "title": "ValueFromBlock",
+   "type": "object"
+  },
+  "ValueFromKeyRef": {
+   "description": "Inner payload of a ``valueFrom`` block \u2014 names match the JSON wire format.",
+   "properties": {
+    "secretName": {
+     "description": "Name of the K8s secret in the worker namespace.",
+     "title": "Secretname",
+     "type": "string"
+    },
+    "key": {
+     "description": "Key inside the secret to read.",
+     "title": "Key",
+     "type": "string"
+    }
+   },
+   "required": [
+    "secretName",
+    "key"
+   ],
+   "title": "ValueFromKeyRef",
+   "type": "object"
+  }
+ },
+ "description": "Wire-format request body for IBM i source pre-flight routes.",
+ "properties": {
+  "user": {
+   "description": "IBM i database username",
+   "title": "User",
+   "type": "string"
+  },
+  "password": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "$ref": "#/$defs/ValueFromBlock"
+    }
+   ],
+   "description": "IBM i database password",
+   "title": "Password",
+   "writeOnly": true,
+   "x-secret": true
+  },
+  "host": {
+   "description": "IBM i host address",
+   "title": "Host",
+   "type": "string"
+  },
+  "schemas": {
+   "description": "IBM i libraries to capture from. All libraries must journal to the same journal. Tables from these libraries appear in the whitelist as LIB.TABLE.",
+   "items": {
+    "type": "string"
+   },
+   "minItems": 1,
+   "title": "Schemas",
+   "type": "array"
+  },
+  "port": {
+   "default": 446,
+   "description": "IBM i DRDA port",
+   "title": "Port",
+   "type": "integer"
+  },
+  "ssh_tunnel": {
+   "default": false,
+   "description": "Enable SSH tunneling for connection",
+   "title": "Ssh Tunnel",
+   "type": "boolean"
+  },
+  "ssh_host": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "SSH tunnel host address",
+   "title": "Ssh Host"
+  },
+  "ssh_port": {
+   "anyOf": [
+    {
+     "type": "integer"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": 22,
+   "description": "SSH tunnel port",
+   "title": "Ssh Port"
+  },
+  "ssh_user": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "SSH tunnel username",
+   "title": "Ssh User"
+  },
+  "ssh_private_key": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "$ref": "#/$defs/ValueFromBlock"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Base64-encoded SSH private key",
+   "title": "Ssh Private Key",
+   "writeOnly": true,
+   "x-secret": true
+  },
+  "client_ccsid": {
+   "anyOf": [
+    {
+     "pattern": "^(\\d{1,5}|omitted)$",
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "ODBC client CCSID the IBM i host accepts statements in, or `omitted` for the pod's locale; the deployment's IBMI_ODBC_CLIENT_CCSID when empty (#5699). Set from the connection test's `odbc_settings`.",
+   "title": "Client Ccsid"
+  },
+  "odbc_keywords": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Extra IBM i Access ODBC keywords, `KEY=VALUE` pairs joined by `;` (e.g. `UNICODESQL=1`); none when empty. Null leaves the back end's pre-flights to the deployment's IBMI_ODBC_EXTRA_KEYWORDS. Set from the connection test's `odbc_settings` (#5765), not typed by the user.",
+   "title": "Odbc Keywords"
+  },
+  "whitelist": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Comma-separated list of tables to include",
+   "title": "Whitelist"
+  },
+  "unicode_escape": {
+   "default": true,
+   "description": "Whether the connector spells a column name Avro refuses with 'avro_unicode' ('ORD#' -> 'ORD_u0023', which the target decodes back) rather than the lossy 'avro' ('ORD#' -> 'ORD_'). Always true for a new source: 'false' is refused on create (rename a column in the subscription's column mapping instead), because under 'avro' the target is provisioned with the folded name and a backfill then refuses the table permanently. A source created before this rule keeps the spelling it runs with: the value cannot change once the source exists.",
+   "title": "Unicode Escape",
+   "type": "boolean"
+  },
+  "poll_interval_ms": {
+   "default": 2000,
+   "description": "Polling interval in milliseconds",
+   "title": "Poll Interval Ms",
+   "type": "integer"
+  },
+  "transaction_buffered": {
+   "default": false,
+   "description": "Debezium As400RpcConnector transaction.management mode (buffered vs wrapped).",
+   "title": "Transaction Buffered",
+   "type": "boolean"
+  },
+  "incremental_load": {
+   "default": false,
+   "description": "Enable incremental load mode",
+   "title": "Incremental Load",
+   "type": "boolean"
+  },
+  "char_trim_mode": {
+   "default": "both",
+   "description": "How the connector trims CHAR/VARCHAR values before emitting them: 'both' (default, the connector's own default), 'leading', 'trailing' or 'none'. Applies to every char column of every captured table \u2014 there is no per-column variant. 'none' keeps the fixed-width right-hand padding of IBM i CHAR(n) columns, which consumers splitting a value at fixed offsets need. Changing it on a live connector changes the payload of every char column.",
+   "enum": [
+    "none",
+    "leading",
+    "trailing",
+    "both"
+   ],
+   "title": "Char Trim Mode",
+   "type": "string"
+  },
+  "journal_buffer_size": {
+   "default": 4194304,
+   "description": "Size in bytes of the journal read buffer (Debezium 'buffer.size'): how many journal entries a single retrieve round-trip can bring back, and therefore the connector's ceiling read rate. Raise it when the connector cannot keep up with the source's write rate over a high-latency link; lower it if a single retrieve call approaches the connector's journal retrieval timeout. The buffer is allocated in the worker heap on every call. The maximum is what the IBM i host server accepts for a single retrieve, measured against a live source \u2014 a larger value is rejected at retrieve time and the connector then reads nothing while still reporting healthy.",
+   "maximum": 8388608,
+   "minimum": 131072,
+   "title": "Journal Buffer Size",
+   "type": "integer"
+  },
+  "heartbeat_interval_ms": {
+   "default": 60000,
+   "description": "How often the connector emits a Debezium heartbeat event while the journal is idle, in milliseconds. A heartbeat advances the committed offset with no journal activity, which keeps the stored position from ageing until the source prunes the receiver it points at. Set to 0 to disable heartbeats (Debezium's own default).",
+   "maximum": 86400000,
+   "minimum": 0,
+   "title": "Heartbeat Interval Ms",
+   "type": "integer"
+  },
+  "untagged_ccsid": {
+   "anyOf": [
+    {
+     "type": "integer"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "CCSID that text columns tagged 65535 (untagged) are decoded with, by the connector and every IBM i backfill: an EBCDIC CCSID jt400 can convert, such as 1388 for GBK data on a system in CCSID 37. Empty (the default) keeps the automatic choice, the extended superset of the system CCSID. A column tagged with a real CCSID always uses its own. Changing it on a live source changes how new events decode; tables already loaded keep their old rendering until they are backfilled again.",
+   "examples": [
+    1388
+   ],
+   "title": "Untagged Ccsid"
+  }
+ },
+ "required": [
+  "user",
+  "password",
+  "host"
+ ],
+ "title": "IBMISourceCredentialsRequest",
+ "type": "object",
+ "allOf": [
+  {
+   "if": {
+    "not": {
+     "required": [
+      "schema"
+     ]
+    }
+   },
+   "then": {
+    "required": [
+     "schemas"
+    ]
+   }
+  }
+ ]
+}

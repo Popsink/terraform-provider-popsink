@@ -1,0 +1,223 @@
+{
+ "$defs": {
+  "ValueFromBlock": {
+   "description": "Wrapper marking a field value as a reference to an existing K8s secret.\n\nThe shape ``{\"valueFrom\": {\"secretName\": \"...\", \"key\": \"...\"}}`` is the\nonly legitimate non-literal form \u2014 anything else is rejected by Pydantic\nunion validation.",
+   "properties": {
+    "valueFrom": {
+     "$ref": "#/$defs/ValueFromKeyRef"
+    }
+   },
+   "required": [
+    "valueFrom"
+   ],
+   "title": "ValueFromBlock",
+   "type": "object"
+  },
+  "ValueFromKeyRef": {
+   "description": "Inner payload of a ``valueFrom`` block \u2014 names match the JSON wire format.",
+   "properties": {
+    "secretName": {
+     "description": "Name of the K8s secret in the worker namespace.",
+     "title": "Secretname",
+     "type": "string"
+    },
+    "key": {
+     "description": "Key inside the secret to read.",
+     "title": "Key",
+     "type": "string"
+    }
+   },
+   "required": [
+    "secretName",
+    "key"
+   ],
+   "title": "ValueFromKeyRef",
+   "type": "object"
+  }
+ },
+ "description": "Wire-format request body for Kafka source pre-flight routes.",
+ "properties": {
+  "topic": {
+   "default": "",
+   "description": "Kafka topic to consume from",
+   "title": "Topic",
+   "type": "string"
+  },
+  "consumer_group_id": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Optional consumer group ID",
+   "title": "Consumer Group Id"
+  },
+  "sasl_username": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "description": "SASL username for authentication",
+   "title": "Sasl Username"
+  },
+  "sasl_password": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "$ref": "#/$defs/ValueFromBlock"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "description": "SASL password for authentication",
+   "title": "Sasl Password",
+   "writeOnly": true,
+   "x-secret": true
+  },
+  "bootstrap_servers": {
+   "description": "Comma-separated list of Kafka bootstrap servers",
+   "title": "Bootstrap Servers",
+   "type": "string"
+  },
+  "security_protocol": {
+   "description": "Kafka security protocol to use",
+   "enum": [
+    "PLAINTEXT",
+    "SASL_PLAINTEXT",
+    "SASL_SSL",
+    "SSL"
+   ],
+   "title": "Security Protocol",
+   "type": "string"
+  },
+  "sasl_mechanism": {
+   "description": "SASL mechanism used for authentication. OAUTHBEARER and GSSAPI are refused: no Kafka worker wires them (#7173).",
+   "enum": [
+    "PLAIN",
+    "SCRAM-SHA-256",
+    "SCRAM-SHA-512"
+   ],
+   "title": "Sasl Mechanism",
+   "type": "string"
+  },
+  "include_metadata": {
+   "anyOf": [
+    {
+     "type": "boolean"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": false,
+   "description": "Whether to include Kafka message metadata in the response",
+   "title": "Include Metadata"
+  },
+  "ca_cert": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "CA certificate for broker verification",
+   "title": "Ca Cert"
+  },
+  "cert": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Client certificate for mTLS",
+   "title": "Cert"
+  },
+  "key": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "$ref": "#/$defs/ValueFromBlock"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Client private key for mTLS",
+   "title": "Key",
+   "writeOnly": true,
+   "x-secret": true
+  },
+  "schema_registry_url": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Customer schema registry URL",
+   "title": "Schema Registry Url"
+  },
+  "schema_registry_username": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Schema registry username",
+   "title": "Schema Registry Username"
+  },
+  "schema_registry_password": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "$ref": "#/$defs/ValueFromBlock"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Schema registry password",
+   "title": "Schema Registry Password",
+   "writeOnly": true,
+   "x-secret": true
+  }
+ },
+ "required": [
+  "bootstrap_servers",
+  "security_protocol",
+  "sasl_mechanism"
+ ],
+ "title": "KafkaSourceCredentialsRequest",
+ "type": "object"
+}

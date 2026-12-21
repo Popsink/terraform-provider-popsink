@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `popsink_connector`: `terraform plan` checks a new or changed configuration
+  against the schema the data-plane publishes for the connector type: missing
+  required fields (including those another field makes required, such as
+  `catalog_uri` of an Iceberg `rest` catalog), values outside the accepted ones,
+  wrong types. Nothing is checked on a data-plane without that schema.
 - Provider `ca_certificate` (env `POPSINK_CA_CERTIFICATE`): PEM-encoded CA
   certificates trusted, in addition to the system's roots, when verifying the
   data-plane's certificate; for an ingress behind a private CA, instead of

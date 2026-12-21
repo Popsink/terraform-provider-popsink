@@ -781,6 +781,35 @@ Behavior:
 The default is `false` because validation requires the data-plane to reach the
 source/target system at apply time, which is not always possible from CI.
 
+## Plan-time validation
+
+When a connector is created or its configuration changes, `terraform plan`
+checks the configuration against the schema the data-plane publishes for the
+`connector_type` (`GET /connector-types/{type}/schema`), and fails on:
+
+- a required field that is missing, including one another field makes
+  required: `catalog_uri` for an Iceberg target whose `catalog_type` is `rest`,
+  the credentials an `auth_mode` or a `storage_auth` needs;
+- a value outside the ones the field accepts;
+- an object or a list where a single value is expected, or text where a whole
+  number is.
+
+```text
+Error: Invalid Connector Configuration
+
+"catalog_uri" is required for connector type ICEBERG_TARGET when catalog_type is "rest".
+```
+
+A value only known at apply counts as set. On an update, a secret left out is
+not reported: the data-plane keeps the stored one. Error messages never contain
+the value.
+
+Nothing is checked, and the plan goes on, when the data-plane does not publish a
+schema: an older version, a type whose configuration is free-form (`DLT_SOURCE`,
+`KAFKA_TARGET`, `POPSINK_SOURCE`, `DATAGEN_SOURCE`, `HUBSPOT_TARGET`), or a
+data-plane that cannot be reached during the plan. The apply then reports what
+the data-plane refuses.
+
 ## Configuration errors
 
 When the data-plane refuses a connector (HTTP 422), the provider reports an
@@ -805,8 +834,8 @@ message, which names the fields involved.
 The data-plane checks field by field on the per-type `check-credentials`
 endpoint; on create it applies only some of those checks. Set
 `validate_credentials = true` to have every field checked before the connector
-is created. A field the data-plane does not know (a typo in a key) is not
-refused: plan-time validation against the data-plane's schema is a follow-up.
+is created. A field the data-plane does not know (a typo in an optional key) is
+not refused.
 
 ## Migrating from `json_configuration`
 

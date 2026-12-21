@@ -205,6 +205,9 @@ func (r *envResource) Read(ctx context.Context, req resource.ReadRequest, resp *
 	}
 
 	state.Name = types.StringValue(env.Name)
+	if state.RetentionConfiguration == nil { // just imported
+		state.RetentionConfiguration = &brokerConfigModel{}
+	}
 	// Preserve credential fields already in state; the API omits them on read.
 	applyBrokerPublicFields(state.RetentionConfiguration, &env.RetentionConfiguration)
 
@@ -268,7 +271,21 @@ func (r *envResource) Delete(ctx context.Context, req resource.DeleteRequest, re
 }
 
 func (r *envResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	// An environment's name is unique, so it is its own import name.
+	id := req.ID
+	if !uuidPattern.MatchString(id) {
+		env, err := r.client.FindEnvByName(ctx, id)
+		if err != nil {
+			resp.Diagnostics.AddError("Error Importing by Name", fmt.Sprintf("Could not look up the environment %q: %s", id, err))
+			return
+		}
+		if env == nil {
+			resp.Diagnostics.AddError("Object to Import Not Found", fmt.Sprintf("No environment with the id or name %q.", id))
+			return
+		}
+		id = env.ID
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)
 }
 
 // brokerConfigToClient converts the nested TF model into the client broker

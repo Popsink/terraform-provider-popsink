@@ -8,9 +8,8 @@ import (
 	"strconv"
 )
 
-// NamedObject is the id/name pair every list endpoint returns. The list
-// endpoints exist for the acceptance-test sweeper, which only needs to find
-// objects by name prefix and delete them.
+// NamedObject is the id/name pair every list endpoint returns: what an import
+// by name and the acceptance-test sweeper need.
 type NamedObject struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -51,6 +50,17 @@ func (c *Client) ListConnectors(ctx context.Context, envID string) ([]NamedObjec
 		return nil, err
 	}
 	return append(sources, targets...), nil
+}
+
+// SearchSubscriptions lists the subscriptions of an environment whose name
+// matches the data-plane's search for name: a superset of an exact match.
+func (c *Client) SearchSubscriptions(ctx context.Context, envID, name string) ([]NamedObject, error) {
+	return c.listAll(ctx, "/subscriptions/", url.Values{"env": {envID}, "search": {name}})
+}
+
+// SearchDataModels is SearchSubscriptions for datamodels.
+func (c *Client) SearchDataModels(ctx context.Context, envID, name string) ([]NamedObject, error) {
+	return c.listAll(ctx, "/datamodels/", url.Values{"env": {envID}, "search": {name}})
 }
 
 // listAll walks every page of a fastapi-pagination list endpoint.

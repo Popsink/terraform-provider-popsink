@@ -56,12 +56,21 @@ resource "popsink_team_member" "bob" {
 
 ## Import
 
-Memberships can be imported using a composite `team_id/member_id` ID (where
-`member_id` is the membership entry `id`, not the user ID):
+Import by id, or by name:
 
-```bash
-terraform import popsink_team_member.alice <team-id>/<member-id>
+```hcl
+import {
+  to = popsink_team_member.alice
+  id = "production/data/alice@example.com" # or the id
+}
 ```
+
+The id form is `<team-id>/<member-id>`, where `member-id` is the membership
+entry `id`, not the user ID.
+
+`terraform plan -generate-config-out=generated.tf` then writes the
+configuration; see
+[Adopting objects created in the UI](../guides/adopting-existing-objects.md).
 
 ## Environment members
 

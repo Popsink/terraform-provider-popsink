@@ -215,8 +215,12 @@ func (r *datamodelResource) Delete(ctx context.Context, req resource.DeleteReque
 }
 
 func (r *datamodelResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(attrDatamodelID), req.ID)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
+	id, ok := importID(ctx, r.client, "datamodel", req.ID, datamodelIDsByName(r.client), &resp.Diagnostics)
+	if !ok {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(attrDatamodelID), id)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)
 }
 
 // reconcileDatamodelState applies start/stop to match desired and returns the

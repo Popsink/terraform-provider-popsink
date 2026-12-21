@@ -154,9 +154,18 @@ once the subscriptions exist.
 
 ## Import
 
-Subscriptions can be imported using their ID. An imported subscription reads
-its mapper as `mapper` blocks:
+Import by id, or by name:
 
-```bash
-terraform import popsink_subscription.example <subscription-uuid>
+```hcl
+import {
+  to = popsink_subscription.example
+  id = "production/example" # or the id
+}
 ```
+
+The mapper is read as `mapper` blocks, with `encrypt_key` left unset. Names are
+not unique: the import fails and lists the ids when several share the name.
+
+`terraform plan -generate-config-out=generated.tf` then writes the
+configuration; see
+[Adopting objects created in the UI](../guides/adopting-existing-objects.md).

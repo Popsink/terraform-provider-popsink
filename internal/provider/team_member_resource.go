@@ -201,18 +201,44 @@ func (r *teamMemberResource) Delete(ctx context.Context, req resource.DeleteRequ
 	tflog.Info(ctx, "Removed team member", map[string]any{attrTeamID: state.TeamID.ValueString(), "member_id": state.ID.ValueString()})
 }
 
-// ImportState accepts a composite ID of the form "team_id/member_id".
+// ImportState accepts "team_id/member_id" or, by name,
+// "<environment name>/<team name>/<user email>".
 func (r *teamMemberResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	parts := strings.Split(req.ID, "/")
-	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-		resp.Diagnostics.AddError(
-			"Invalid Import ID",
-			fmt.Sprintf("Expected import ID in the form \"team_id/member_id\", got %q.", req.ID),
-		)
+	teamID, memberID := "", ""
+	last := strings.LastIndex(req.ID, "/")
+	team, member := "", ""
+	if last > 0 {
+		team, member = req.ID[:last], req.ID[last+1:]
+	}
+	switch {
+	case strings.Contains(team, "/") && strings.Contains(member, "@"):
+		id, ok := importID(ctx, r.client, "team", team, teamIDsByName(r.client), &resp.Diagnostics)
+		if !ok {
+			return
+		}
+		members, err := r.client.ListTeamMembers(ctx, id)
+		if err != nil {
+			resp.Diagnostics.AddError("Error Importing by Name", fmt.Sprintf("Could not list the members of team %q: %s", team, err))
+			return
+		}
+		for _, m := range members {
+			if strings.EqualFold(m.Email, member) {
+				teamID, memberID = id, m.ID
+			}
+		}
+		if memberID == "" {
+			resp.Diagnostics.AddError("Object to Import Not Found", fmt.Sprintf("%s is not a member of team %q.", member, team))
+			return
+		}
+	case team != "" && member != "" && !strings.Contains(team, "/"):
+		teamID, memberID = team, member
+	default:
+		resp.Diagnostics.AddError("Invalid Import ID", fmt.Sprintf(
+			"Expected \"team_id/member_id\" or \"<environment name>/<team name>/<user email>\", got %q.", req.ID))
 		return
 	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(attrTeamID), parts[0])...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), parts[1])...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(attrTeamID), teamID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), memberID)...)
 }
 
 func roleFromAdmin(admin bool) string {

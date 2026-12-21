@@ -30,8 +30,15 @@ resource "popsink_team" "example" {
 
 ## Import
 
-Teams can be imported using their ID:
+Import by id, or by name:
 
-```bash
-terraform import popsink_team.example <team-id>
+```hcl
+import {
+  to = popsink_team.example
+  id = "production/data" # or the id
+}
 ```
+
+`terraform plan -generate-config-out=generated.tf` then writes the
+configuration; see
+[Adopting objects created in the UI](../guides/adopting-existing-objects.md).

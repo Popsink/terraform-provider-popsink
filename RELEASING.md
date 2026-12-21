@@ -140,11 +140,32 @@ curl -s https://registry.terraform.io/v1/providers/popsink/popsink/versions \
   `terraform-registry-manifest.json`, declaring `protocol_versions: ["6.0"]`
   (terraform-plugin-framework, protocol 6).
 
+The `release` workflow then attaches `popsink-mirror_<version>_terraform.zip` and
+`popsink-mirror_<version>_opentofu.zip`, built by `scripts/mirror-bundle.sh`
+for installs without Internet access. They are left out of `SHA256SUMS`, which
+the registries read as the list of platforms; the archives inside are covered
+by the signed copy they carry.
+
+## OpenTofu Registry
+
+OpenTofu has its own registry, fed by the same GitHub releases. It takes
+submissions **only through its web forms**, not through the API or `gh`. Once,
+by a public member of the `Popsink` GitHub organization:
+
+1. [Submit the provider](https://github.com/opentofu/registry/issues/new?template=provider.yml):
+   `Popsink/terraform-provider-popsink`.
+2. [Submit the signing key](https://github.com/opentofu/registry/issues/new?template=provider_key.yml)
+   for the `popsink` namespace: the content of `popsink-release.asc`.
+
+New releases are then picked up on their own. Check with `tofu init` and
+`source = "popsink/popsink"`.
+
 ## Rotating the key
 
 1. Generate a new key and add its public half to the registry **before**
    removing the old one (old versions stay verifiable with the old key).
-2. Replace `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`, update the vault entry.
+2. Replace `popsink-release.asc` (the release workflow fails if it is not the key
+   that signed), the key on the OpenTofu Registry, `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`, update the vault entry.
 3. Cut a patch release to confirm signing still works.
 
 ## Documentation

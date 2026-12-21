@@ -198,3 +198,18 @@ jobs:
             missing=1
           fi
           exit "${missing}"
+
+      # Same steps as release.yml; then a container without network installs the
+      # provider from each bundle and plans against a data-plane stubbed in it.
+      - name: Build and test the mirror bundles
+        run: |
+          set -euo pipefail
+          sums="$(basename dist/terraform-provider-popsink_*_SHA256SUMS)"
+          version="${sums#terraform-provider-popsink_}"
+          version="${version%_SHA256SUMS}"
+          scripts/mirror-bundle.sh dist "${version}"
+          docker pull -q hashicorp/terraform:latest &
+          docker pull -q ghcr.io/opentofu/opentofu:latest &
+          wait
+          scripts/test-mirror-bundle.sh "dist/popsink-mirror_${version}_terraform.zip" terraform hashicorp/terraform:latest
+          scripts/test-mirror-bundle.sh "dist/popsink-mirror_${version}_opentofu.zip" tofu ghcr.io/opentofu/opentofu:latest

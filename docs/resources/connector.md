@@ -483,7 +483,7 @@ in one connector, and a key may be set in only one of them (or in
 
 Whichever you use, the data-plane reads every credential back as `"<redacted>"`.
 The provider never writes that read-back into state: it keeps what you
-configured, so a refresh plans no change.
+configured, so a secret never shows as [drift](#drift).
 
 ### Sensitive: `sensitive_configuration`
 
@@ -600,17 +600,37 @@ A `valueFrom` block written directly in `configuration`
 (`password = { valueFrom = { secretName = "...", key = "..." } }`) is sent the
 same way; `secret_refs` is the shorter form.
 
-### Read-back behavior and drift
+### Read-back behavior
 
 `GET /connectors/{id}` **redacts inline credentials** in its response: each
 sensitive value is replaced by the fixed sentinel `"<redacted>"` (a `valueFrom`
-reference is returned as is). Because the server never returns the real
-credential, the provider keeps the `configuration`, `sensitive_configuration`,
-`secret_refs` and `json_configuration` values from your configuration in state
-rather than overwriting them with the read-back — this avoids a perpetual
-credential diff. A consequence is that **drift in the configuration performed
-outside Terraform is not detected**; `config_hash`-based drift detection is
-tracked as a follow-up.
+reference is returned as is). The provider never writes that sentinel into the
+state.
+
+## Drift
+
+A configuration field changed outside Terraform (in the UI, say) shows in the
+next plan, and the apply sends your configuration again, which reverts it. This
+covers a field you set, one you leave to its default, and an option added or
+removed. `name` and `desired_state` are compared too.
+
+The provider records what the data-plane stored when Terraform last wrote the
+configuration, as hashes in the resource's private state, and reports only what
+moved since. Defaults and keys the data-plane adds itself are therefore not
+drift.
+
+Not reported:
+
+- **Secrets**: the keys of `sensitive_configuration`,
+  `sensitive_configuration_wo` and `secret_refs`, and any credential the
+  data-plane redacts.
+- **Tables added** to the source's `whitelist` (or `topic`) outside Terraform:
+  the data-plane never drops a table on update, only when its datamodel is
+  deleted, so an apply could not undo it. A configured table that was removed is
+  reported, and the apply adds it back.
+- Changes made before the provider recorded anything: right after an import, or
+  after upgrading from a version without drift detection, the first refresh
+  takes the data-plane's configuration as the reference.
 
 ## Lifecycle control (`desired_state`)
 

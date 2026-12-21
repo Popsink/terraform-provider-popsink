@@ -81,6 +81,12 @@ type ConnectorRead struct {
 	TeamID            string         `json:"team_id"`
 	ItemsCount        int            `json:"items_count"`
 	Status            string         `json:"status"`
+	// ConfigHash is the data-plane's hash of the stored configuration,
+	// credentials included; empty on a data-plane that does not serve it.
+	ConfigHash string `json:"config_hash"`
+	// TopicsConfigKey is the configuration key holding this connector type's
+	// table or topic list: "whitelist" or "topic".
+	TopicsConfigKey string `json:"topics_config_key"`
 }
 
 // CreateConnector creates a new connector

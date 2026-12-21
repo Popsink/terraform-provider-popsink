@@ -375,8 +375,12 @@ func (r *connectorResource) Create(ctx context.Context, req resource.CreateReque
 	}
 
 	// The configuration attributes keep the planned value: the data-plane
-	// redacts secrets and adds its own keys on read.
+	// redacts secrets and adds its own keys on read. What it answers is kept as
+	// the baseline Read finds drift against.
 	r.mapToState(&plan, connector)
+	if resp.Private != nil {
+		resp.Diagnostics.Append(newConnectorBaseline(connector, sortedKeys(plan.SensitiveConfigurationWO.Elements())).save(ctx, resp.Private)...)
+	}
 
 	if !r.applyDesiredState(ctx, &plan, connector.ID, resp.Diagnostics.AddError, resp.Diagnostics.AddWarning) {
 		return
@@ -405,10 +409,23 @@ func (r *connectorResource) Read(ctx context.Context, req resource.ReadRequest, 
 		return
 	}
 
-	// The configuration attributes keep their state value: the data-plane
-	// redacts secrets and adds its own keys on read, so its answer cannot be
-	// compared with the configuration.
 	r.mapToState(&state, connector)
+
+	// The configuration attributes keep their state value, except for the fields
+	// changed on the data-plane since the last write or refresh.
+	if req.Private != nil && resp.Private != nil {
+		baseline, diags := loadConnectorBaseline(ctx, req.Private)
+		resp.Diagnostics.Append(diags...)
+		var writeOnlyKeys []string
+		if baseline != nil {
+			writeOnlyKeys = baseline.WriteOnlyKeys
+			resp.Diagnostics.Append(refreshConfiguration(ctx, &state, connector, baseline)...)
+		}
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		resp.Diagnostics.Append(newConnectorBaseline(connector, writeOnlyKeys).save(ctx, resp.Private)...)
+	}
 
 	// desired_state reflects the observed worker state so out-of-band drift is
 	// detected on the next plan.
@@ -472,6 +489,11 @@ func (r *connectorResource) Update(ctx context.Context, req resource.UpdateReque
 	}
 
 	r.mapToState(&plan, connector)
+	// Only a write of the configuration moves the baseline: after any other
+	// update, a change made meanwhile on the data-plane must still show.
+	if updateReq.JsonConfiguration != nil && resp.Private != nil {
+		resp.Diagnostics.Append(newConnectorBaseline(connector, sortedKeys(plan.SensitiveConfigurationWO.Elements())).save(ctx, resp.Private)...)
+	}
 
 	if !r.applyDesiredState(ctx, &plan, connector.ID, resp.Diagnostics.AddError, resp.Diagnostics.AddWarning) {
 		return
@@ -516,7 +538,8 @@ func readWriteOnly(ctx context.Context, config tfsdk.Config, model *connectorRes
 
 // mapToState maps a ConnectorRead to the terraform state model.
 // Note: the configuration attributes are NOT set here — callers keep the planned
-// or stored value, since the data-plane redacts secrets on read.
+// or stored value, since the data-plane redacts secrets on read; Read then
+// writes the fields that drifted (refreshConfiguration).
 // desired_state/state_timeout are handled by the caller (applyDesiredState / Read).
 func (r *connectorResource) mapToState(model *connectorResourceModel, connector *client.ConnectorRead) {
 	model.ID = types.StringValue(connector.ID)

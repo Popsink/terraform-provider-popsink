@@ -81,3 +81,9 @@ changelog:
       - "^test:"
       - "^chore:"
       - "typo"
+
+snapshot:
+  # Lowercase: Terraform lowercases the file names of a filesystem mirror, so it
+  # finds no "SNAPSHOT" version in the bundle CI installs. "g" keeps an
+  # all-digit commit with a leading zero a valid semver identifier.
+  version_template: "{{ .Version }}-snapshot.g{{ .ShortCommit }}"

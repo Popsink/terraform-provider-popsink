@@ -160,7 +160,7 @@ func (r *subscriptionResource) Schema(ctx context.Context, req resource.SchemaRe
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
-			"status": schema.StringAttribute{
+			attrStatus: schema.StringAttribute{
 				Description: "The current runtime status of the subscription.",
 				Computed:    true,
 			},

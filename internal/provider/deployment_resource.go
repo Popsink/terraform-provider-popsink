@@ -126,7 +126,7 @@ func (r *deploymentResource) Schema(_ context.Context, _ resource.SchemaRequest,
 				Sensitive:     true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
-			"status": schema.StringAttribute{
+			attrStatus: schema.StringAttribute{
 				Description: "The status when last read: `offline` until the data-plane reports in, then `live`.",
 				Computed:    true,
 			},

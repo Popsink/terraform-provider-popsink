@@ -245,7 +245,7 @@ func (r *connectorResource) Schema(ctx context.Context, req resource.SchemaReque
 					int64planmodifier.UseStateForUnknown(),
 				},
 			},
-			"status": schema.StringAttribute{
+			attrStatus: schema.StringAttribute{
 				Description: "The current status of the connector.",
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{

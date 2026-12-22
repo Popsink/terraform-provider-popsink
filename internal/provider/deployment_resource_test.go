@@ -17,7 +17,7 @@ func TestDeploymentURLPattern(t *testing.T) {
 		"http://dp.example.com":       false,
 		"https://dp.example.com/api":  false,
 		"https://dp.example.com?x=1":  false,
-		" https://dp.example.com":     false,
+		"https://dp example.com":      false,
 		"https://":                    false,
 		"":                            false,
 	} {

@@ -13,4 +13,5 @@ const (
 	attrSubscriptionID    = "subscription_id"
 	attrDatamodelID       = "datamodel_id"
 	attrTargetConnectorID = "target_connector_id"
+	attrStatus            = "status"
 )

@@ -31,12 +31,6 @@ type fakeControlPlane struct {
 	writes     []string
 }
 
-func (f *fakeControlPlane) set(key string, value any) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.deployment[key] = value
-}
-
 func (f *fakeControlPlane) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -85,6 +79,12 @@ func (f *fakeControlPlane) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
+}
+
+func (f *fakeControlPlane) set(key string, value any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.deployment[key] = value
 }
 
 // startFakeControlPlane returns a provider block without base_url.
@@ -177,8 +177,8 @@ func TestAccDeploymentLifecycle(t *testing.T) {
 			{Config: unprotected, Check: token},
 		},
 	})
-	want := []string{"POST /deployments/", "PATCH /deployments/" + fakeDeploymentID, "PATCH /deployments/" + fakeDeploymentID,
-		"POST /deployments/" + fakeDeploymentID + "/deletion"}
+	own := "/deployments/" + fakeDeploymentID
+	want := []string{"POST /deployments/", "PATCH " + own, "PATCH " + own, "POST " + own + "/deletion"}
 	if strings.Join(f.writes, "\n") != strings.Join(want, "\n") {
 		t.Errorf("writes = %q, want %q", f.writes, want)
 	}

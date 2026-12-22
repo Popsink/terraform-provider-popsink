@@ -13,8 +13,8 @@ import (
 // SelfHostedRegion is the region code of a deployment its owner installs.
 const SelfHostedRegion = "SELF_HOSTED"
 
-// ControlPlane manages communication with the control-plane API: the regions
-// and the deployments of an organization. Unlike the data-plane, it takes the
+// ControlPlane manages communication with the control-plane API: the regions,
+// and the deployments, environments, people and API keys of an organization. Unlike the data-plane, it takes the
 // organization API key itself as the bearer, on the routes that accept one.
 type ControlPlane struct {
 	api *Client
@@ -134,7 +134,7 @@ func (c *ControlPlane) deployment(ctx context.Context, method, path string, body
 	return &deployment, nil
 }
 
-// do performs a request and decodes its answer into out.
+// do performs a request and decodes its answer into out, unless out is nil.
 func (c *ControlPlane) do(ctx context.Context, method, path string, body, out any) error {
 	resp, err := c.api.doRequest(ctx, method, path, body)
 	if err != nil {
@@ -144,6 +144,9 @@ func (c *ControlPlane) do(ctx context.Context, method, path string, body, out an
 
 	if err := checkResponse(resp); err != nil {
 		return explainControlPlaneError(err)
+	}
+	if out == nil {
+		return nil
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
 		return fmt.Errorf("failed to decode the control plane's answer to %s %s: %w", method, path, err)
@@ -173,8 +176,13 @@ func explainControlPlaneError(err error) error {
 		if json.Unmarshal(apiErr.Body, &refusal) == nil && refusal.Detail.Msg != "" {
 			return &controlPlaneError{apiErr, refusal.Detail.Msg}
 		}
-		return &controlPlaneError{apiErr, strings.TrimSuffix(apiErr.Detail(), ".") + ". Managing deployments needs an API key " +
-			"created with the organization role \"admin\", in the organization the deployment belongs to; " +
+		detail := strings.TrimSuffix(apiErr.Detail(), ".")
+		// An admin key is refused what only a person may do: again, not a matter of role.
+		if strings.HasPrefix(detail, "An API key can neither") {
+			return &controlPlaneError{apiErr, detail + ". Do it in the console, signed in as an organization admin"}
+		}
+		return &controlPlaneError{apiErr, detail + ". Managing the control plane's objects needs an API key " +
+			"created with the organization role \"admin\", in the organization the object belongs to; " +
 			"an existing key cannot be given that role"}
 	}
 	return err

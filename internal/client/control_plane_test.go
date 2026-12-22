@@ -49,10 +49,11 @@ func TestControlPlane_Errors(t *testing.T) {
 		want    string
 		without string
 	}{
-		"revoked key": {401, `{"detail":"Invalid API key"}`, "rejected the API key", "environment"},
-		"no role":     {403, `{"detail":"This API key has no admin role on its organization"}`, "organization role \"admin\"", "role on the environment"},
-		"plan limit":  {403, `{"detail":{"code":"deployment_limit_reached","msg":"Plan limit reached"}}`, "Plan limit reached", "role"},
-		"conflict":    {409, `{"detail":"Name already used"}`, "Name already used", "role"},
+		"revoked key":  {401, `{"detail":"Invalid API key"}`, "rejected the API key", "environment"},
+		"no role":      {403, `{"detail":"This API key has no admin role on its organization"}`, "organization role \"admin\"", "role on the environment"},
+		"admin spared": {403, `{"detail":"An API key can neither grant nor remove an organization admin role"}`, "in the console", "an existing key"},
+		"plan limit":   {403, `{"detail":{"code":"deployment_limit_reached","msg":"Plan limit reached"}}`, "Plan limit reached", "role"},
+		"conflict":     {409, `{"detail":"Name already used"}`, "Name already used", "role"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

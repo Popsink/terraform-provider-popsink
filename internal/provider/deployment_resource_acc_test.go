@@ -88,7 +88,7 @@ func (f *fakeControlPlane) set(key string, value any) {
 }
 
 // startFakeControlPlane returns a provider block without base_url.
-func startFakeControlPlane(t *testing.T, f *fakeControlPlane) string {
+func startFakeControlPlane(t *testing.T, f http.Handler) string {
 	t.Helper()
 	for _, name := range []string{"POPSINK_BASE_URL", "POPSINK_API_KEY", "POPSINK_TOKEN", "POPSINK_CONTROL_PLANE_URL"} {
 		t.Setenv(name, "")

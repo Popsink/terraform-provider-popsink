@@ -10,7 +10,7 @@ description: |-
 Lists the regions Popsink hosts deployments in, from the control plane. It needs
 an organization API key created with the organization role `admin`, and no
 `base_url`; see
-[Managing deployments](../index.md#managing-deployments).
+[Managing the organization](../index.md#managing-the-organization).
 
 A self-hosted deployment has no region: `popsink_deployment` does not need this
 data source.

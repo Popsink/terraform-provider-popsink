@@ -67,7 +67,7 @@ func (r *teamMemberResource) Schema(ctx context.Context, req resource.SchemaRequ
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
-			"user_id": schema.StringAttribute{
+			attrUserID: schema.StringAttribute{
 				Description: "The ID of the user to add to the team. Changing this forces a new membership.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{

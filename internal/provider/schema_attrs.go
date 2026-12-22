@@ -14,4 +14,11 @@ const (
 	attrDatamodelID       = "datamodel_id"
 	attrTargetConnectorID = "target_connector_id"
 	attrStatus            = "status"
+
+	attrDeletionProtection = "deletion_protection"
+	attrDeploymentID       = "deployment_id"
+	attrEmail              = "email"
+	attrEnvironmentID      = "environment_id"
+	attrOrganizationID     = "organization_id"
+	attrUserID             = "user_id"
 )

@@ -64,6 +64,9 @@ resource "popsink_connector" "kafka_source" {
 
 - **Resources**: See [docs/resources/](./docs/resources/) for detailed documentation on each resource
   - [popsink_deployment](./docs/resources/deployment.md) - Self-hosted deployments, on the control plane
+  - [popsink_environment](./docs/resources/environment.md) - Environments, on the control plane
+  - [popsink_user](./docs/resources/user.md) and [popsink_user_access](./docs/resources/user_access.md) - Users and their role on each environment
+  - [popsink_api_key](./docs/resources/api_key.md) - Organization API keys
   - [popsink_env](./docs/resources/env.md) - Environments (the foundational namespace)
   - [popsink_team](./docs/resources/team.md) - Teams
   - [popsink_team_member](./docs/resources/team_member.md) - Team membership

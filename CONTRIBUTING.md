@@ -48,7 +48,8 @@ are **skipped** unless you provide it:
 | `POPSINK_TEST_DATAMODEL_ID` + `POPSINK_TEST_TARGET_CONNECTOR_ID` | `TestAccSubscriptionResource` |
 | `POPSINK_TEST_BACKFILL_SUBSCRIPTION_ID` | `TestAccBackfillIceberg`, `TestAccBackfillIcebergAction` (a running subscription of a small table into an Iceberg target, its source and target connectors live; each run loads the table again) |
 | `POPSINK_TEST_SECRET_NAME` + `POPSINK_TEST_SECRET_KEY` | `TestAccConnectorSecretRef` (a key of an existing Kubernetes Secret in the data-plane's worker namespace) |
-| `POPSINK_TEST_ORGANIZATION_ID` | `TestAccDeploymentLive` (a disposable organization; `POPSINK_API_KEY` must have its organization role `admin`, and `POPSINK_CONTROL_PLANE_URL` names the control plane). Off in CI: the deployment it creates stays listed until its deletion countdown ends |
+| `POPSINK_TEST_ORGANIZATION_ID` | `TestAccDeploymentLive`, `TestAccOrganizationLive` (a disposable organization; `POPSINK_API_KEY` must have its organization role `admin`, and `POPSINK_CONTROL_PLANE_URL` names the control plane). Off in CI: the deployment it creates stays listed until its deletion countdown ends |
+| `POPSINK_TEST_INVITE_EMAIL` | `TestAccOrganizationLive`, on top of the above: an address with no pending invitation, which receives one |
 | `POPSINK_TEST_ENV_CREATE` (any value) | `TestAccEnvResource`. Off in CI: an organization API key gets no role on an environment it creates, so it can neither read nor delete it, and the test would leave one behind per run |
 
 When a call to the API fails, the error names the request and carries the

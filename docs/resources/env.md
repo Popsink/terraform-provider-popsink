@@ -12,6 +12,11 @@ the data-plane: [teams](team.md) carry an `env_id`, and all connectors and
 pipelines are scoped through teams to an environment. Every environment requires
 a Kafka broker retention configuration.
 
+~> On a deployment attached to a control plane, create environments with
+[`popsink_environment`](environment.md): the data-plane refuses to create one for
+an API key, and removes any the control plane does not know. There, `popsink_env`
+only serves to give an imported environment a broker of its own.
+
 ## Example Usage
 
 ### Plaintext broker

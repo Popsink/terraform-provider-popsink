@@ -12,7 +12,7 @@ control plane, and exports what its Helm chart needs. It does not install the
 data-plane: your `helm_release` does.
 
 It needs an organization API key created with the organization role `admin`, and
-no `base_url`; see [Managing deployments](../index.md#managing-deployments).
+no `base_url`; see [Managing the organization](../index.md#managing-the-organization).
 
 ## Example Usage
 

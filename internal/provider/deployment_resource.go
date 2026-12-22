@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -75,7 +74,7 @@ func (r *deploymentResource) Schema(_ context.Context, _ resource.SchemaRequest,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
-			"organization_id": schema.StringAttribute{
+			attrOrganizationID: schema.StringAttribute{
 				Description: "The ID of the organization the deployment belongs to, the API key's own. Changing it replaces the deployment.",
 				Required:    true,
 				Validators:  []validator.String{stringvalidator.RegexMatches(uuidPattern, "must be a UUID")},
@@ -108,7 +107,7 @@ func (r *deploymentResource) Schema(_ context.Context, _ resource.SchemaRequest,
 					stringvalidator.RegexMatches(deploymentURLPattern, "must be a hostname, with or without https://, and no path"),
 				},
 			},
-			"deletion_protection": schema.BoolAttribute{
+			attrDeletionProtection: schema.BoolAttribute{
 				Description: "Refuse to destroy the deployment while true, the default. Set it to `false` and apply before a destroy.",
 				Optional:    true,
 				Computed:    true,
@@ -146,7 +145,7 @@ func (r *deploymentResource) ModifyPlan(ctx context.Context, req resource.Modify
 		var state deploymentResourceModel
 		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 		if !resp.Diagnostics.HasError() && state.DeletionProtection.ValueBool() {
-			resp.Diagnostics.AddAttributeError(path.Root("deletion_protection"), "Deployment Protected", protectedDetail(state))
+			resp.Diagnostics.AddAttributeError(path.Root(attrDeletionProtection), "Deployment Protected", state.protectedDetail())
 		}
 		return
 	}
@@ -174,8 +173,7 @@ func (r *deploymentResource) Create(ctx context.Context, req resource.CreateRequ
 	})
 	if err != nil {
 		detail := fmt.Sprintf("Could not register the deployment: %s", err)
-		var apiErr *client.APIError
-		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusConflict {
+		if isStatus(err, http.StatusConflict) {
 			detail += "\n\nA deployment being deleted keeps its name and URL until its countdown ends. " +
 				"To manage an existing deployment, import it by its id."
 		}
@@ -268,7 +266,7 @@ func (r *deploymentResource) Delete(ctx context.Context, req resource.DeleteRequ
 
 	// Again, for a replacement: its plan is not a destroy.
 	if state.DeletionProtection.ValueBool() {
-		resp.Diagnostics.AddError("Deployment Protected", protectedDetail(state))
+		resp.Diagnostics.AddError("Deployment Protected", state.protectedDetail())
 		return
 	}
 	id := state.ID.ValueString()
@@ -312,7 +310,12 @@ func deploymentAPIURL(url string) string {
 	return "https://" + deploymentHost(url) + "/api"
 }
 
-func protectedDetail(state deploymentResourceModel) string {
-	return fmt.Sprintf("Deployment %s (%s) has deletion_protection = true. To destroy it, set deletion_protection = false, "+
-		"apply, then destroy.", state.Name.ValueString(), state.ID.ValueString())
+func (m *deploymentResourceModel) protectedDetail() string {
+	return protectedDetail("Deployment", m.Name.ValueString(), m.ID.ValueString())
+}
+
+// protectedDetail says how to destroy an object that deletion_protection keeps.
+func protectedDetail(kind, name, id string) string {
+	return fmt.Sprintf("%s %s (%s) has deletion_protection = true. To destroy it, set deletion_protection = false, "+
+		"apply, then destroy.", kind, name, id)
 }

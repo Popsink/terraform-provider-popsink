@@ -70,16 +70,16 @@ func (p *popsinkProvider) Metadata(ctx context.Context, req provider.MetadataReq
 // Schema defines the provider-level schema for configuration data
 func (p *popsinkProvider) Schema(ctx context.Context, req provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Interact with Popsink API to manage deployments, environments, teams and connectors.",
+		Description: "Interact with Popsink API to manage deployments, environments, users, API keys, teams and connectors.",
 		Attributes: map[string]schema.Attribute{
 			attrBaseURL: schema.StringAttribute{
-				Description: "The base URL of the data-plane API, ending in `/api`. Required for every object but `popsink_deployment` " +
-					"and `popsink_regions`, which live on the control plane. May also be provided via POPSINK_BASE_URL environment variable.",
+				Description: "The base URL of the data-plane API, ending in `/api`. Required for every object but those of the " +
+					"control plane: deployments, regions, environments, users and API keys. May also be provided via POPSINK_BASE_URL environment variable.",
 				Optional: true,
 			},
 			attrAPIKey: schema.StringAttribute{
 				Description: "An organization API key issued by the control plane. The provider exchanges it for a short-lived " +
-					"data-plane token and renews that token as needed. Managing deployments needs a key created with the " +
+					"data-plane token and renews that token as needed. Managing the organization needs a key created with the " +
 					"organization role `admin`. Conflicts with `token`. " +
 					"May also be provided via POPSINK_API_KEY environment variable.",
 				Optional:  true,
@@ -92,7 +92,7 @@ func (p *popsinkProvider) Schema(ctx context.Context, req provider.SchemaRequest
 				Sensitive: true,
 			},
 			attrControlPlaneURL: schema.StringAttribute{
-				Description: "The base URL of the control-plane API, for `popsink_deployment` and `popsink_regions`. " +
+				Description: "The base URL of the control-plane API, for the objects that live there. " +
 					"Defaults to the Popsink SaaS control plane (`" + defaultControlPlaneURL + "`). " +
 					"May also be provided via POPSINK_CONTROL_PLANE_URL environment variable.",
 				Optional: true,
@@ -289,6 +289,10 @@ func (p *popsinkProvider) Configure(ctx context.Context, req provider.ConfigureR
 func (p *popsinkProvider) Resources(ctx context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		NewDeploymentResource,
+		NewEnvironmentResource,
+		NewUserResource,
+		NewUserAccessResource,
+		NewAPIKeyResource,
 		NewEnvResource,
 		NewTeamResource,
 		NewTeamMemberResource,
@@ -303,6 +307,7 @@ func (p *popsinkProvider) Resources(ctx context.Context) []func() resource.Resou
 func (p *popsinkProvider) DataSources(ctx context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		NewRegionsDataSource,
+		NewEnvironmentDataSource,
 		NewEnvDataSource,
 		NewTeamDataSource,
 		NewConnectorDataSource,

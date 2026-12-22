@@ -11,6 +11,11 @@ Manages membership of a user in a Popsink [team](team.md), so team access
 control is reproducible across environments instead of only manageable in the
 UI/API.
 
+For access to a whole environment, use [`popsink_user_access`](user_access.md): it
+also covers the environment's `default` team. This resource is for its other
+teams; `popsink_user.<name>.user_id` gives the `user_id` of someone who has
+joined.
+
 There is **no update endpoint** for a membership: changing the team, user, or
 role replaces the resource (the old membership is removed and a new one added).
 

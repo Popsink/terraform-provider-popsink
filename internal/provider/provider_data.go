@@ -26,7 +26,8 @@ func dataPlaneClient(data any, diags *diag.Diagnostics) *client.Client {
 		diags.AddError("Missing Base URL",
 			"This object lives on a data-plane, and the provider has no base_url. "+
 				"Set base_url in the provider block or use the POPSINK_BASE_URL environment variable. "+
-				"Only popsink_deployment and popsink_regions work without it.")
+				"Only the objects of the control plane (popsink_deployment, popsink_environment, popsink_user, "+
+				"popsink_user_access, popsink_api_key, popsink_regions) work without it.")
 	}
 	return p.dataPlane
 }

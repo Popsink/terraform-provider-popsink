@@ -80,20 +80,7 @@ func (a *backfillAction) Schema(ctx context.Context, req action.SchemaRequest, r
 }
 
 func (a *backfillAction) Configure(ctx context.Context, req action.ConfigureRequest, resp *action.ConfigureResponse) {
-	if req.ProviderData == nil {
-		return
-	}
-
-	c, ok := req.ProviderData.(*client.Client)
-	if !ok {
-		resp.Diagnostics.AddError(
-			"Unexpected Action Configure Type",
-			fmt.Sprintf("Expected *client.Client, got: %T.", req.ProviderData),
-		)
-		return
-	}
-
-	a.client = c
+	a.client = dataPlaneClient(req.ProviderData, &resp.Diagnostics)
 }
 
 func (a *backfillAction) Invoke(ctx context.Context, req action.InvokeRequest, resp *action.InvokeResponse) {

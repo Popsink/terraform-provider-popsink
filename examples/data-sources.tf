@@ -23,3 +23,6 @@ resource "popsink_team" "analytics" {
   description = "Analytics team"
   env_id      = data.popsink_env.production.id
 }
+
+# The regions Popsink hosts deployments in, from the control plane.
+data "popsink_regions" "all" {}

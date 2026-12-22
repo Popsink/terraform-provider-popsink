@@ -15,16 +15,15 @@ Use the navigation to the left to read about the available resources.
 
 ### Required
 
-- `base_url` (String) The base URL of the data-plane API, ending in `/api`. Can also be set via the `POPSINK_BASE_URL` environment variable.
-
-One of `api_key` or `token` is also required; they conflict with each other.
+One of `api_key` or `token`; they conflict with each other.
 
 ### Optional
 
+- `base_url` (String) The base URL of the data-plane API, ending in `/api`. Required for everything but `popsink_deployment` and `popsink_regions`, which live on the control plane. Can also be set via the `POPSINK_BASE_URL` environment variable.
 - `api_key` (String, Sensitive) An organization API key issued by the control plane. Can also be set via the `POPSINK_API_KEY` environment variable. Conflicts with `token`.
 - `token` (String, Sensitive) A raw data-plane bearer token, for a standalone data-plane with no control plane. Can also be set via the `POPSINK_TOKEN` environment variable. Conflicts with `api_key`.
-- `control_plane_url` (String) The base URL of the control-plane API. Reserved for control-plane resources and not used yet. Can also be set via the `POPSINK_CONTROL_PLANE_URL` environment variable. Defaults to `https://control-plane-api.popsink.com/api`.
-- `insecure` (Boolean) Skip TLS certificate verification. Can also be set via the `POPSINK_INSECURE` environment variable. Defaults to `false`. Prefer `ca_certificate`.
+- `control_plane_url` (String) The base URL of the control-plane API. Used by `popsink_deployment` and `popsink_regions`. Can also be set via the `POPSINK_CONTROL_PLANE_URL` environment variable. Defaults to `https://control-plane-api.popsink.com/api`.
+- `insecure` (Boolean) Skip TLS certificate verification. Can also be set via the `POPSINK_INSECURE` environment variable. Defaults to `false`. Never applies to the default `control_plane_url`. Prefer `ca_certificate`.
 - `ca_certificate` (String) PEM-encoded CA certificates to trust, in addition to the system's, when verifying the data-plane's certificate. Can also be set via the `POPSINK_CA_CERTIFICATE` environment variable. See [TLS and proxies](#tls-and-proxies).
 
 ## Authentication
@@ -61,6 +60,24 @@ provider "popsink" {
 A request the key has no role for fails with a 403 that says so.
 
 API key login needs a self-hosted data-plane attached to a control plane.
+
+### Managing deployments
+
+[`popsink_deployment`](resources/deployment.md) and
+[`popsink_regions`](data-sources/regions.md) live on the control plane. They need
+an organization API key created with the **organization role** `admin`, which is
+set when the key is created: an existing key cannot be given it. Such a key
+manages every deployment of its organization, so keep it apart from the keys
+that only manage connectors.
+
+They need no `base_url`, since a deployment is registered before its data-plane
+exists:
+
+```hcl
+provider "popsink" {
+  api_key = var.popsink_organization_admin_key
+}
+```
 
 ### Data-plane token (standalone data-plane)
 
@@ -101,14 +118,16 @@ export POPSINK_CA_CERTIFICATE="$(cat corporate-ca.pem)"
 `insecure = true` skips verification altogether: the API key and the tokens
 then go to whoever answers on that address. Use it only to try things out.
 
-The provider reaches the data-plane through the proxy named by `HTTPS_PROXY`
+The provider reaches both APIs through the proxy named by `HTTPS_PROXY`
 (or `HTTP_PROXY` for an `http://` URL), except for the hosts in `NO_PROXY`.
 
 ## Outbound connections
 
-The provider connects to the data-plane's `base_url` and nothing else: it has no
-telemetry, no version check and no analytics. Terraform itself, not the provider,
-contacts its registry during `init` and HashiCorp's checkpoint service; see
+The provider connects to the data-plane's `base_url` and, only when a
+configuration has a `popsink_deployment` or a `popsink_regions`, to
+`control_plane_url`. It connects to nothing else: it has no telemetry, no
+version check and no analytics. Terraform itself, not the provider, contacts its
+registry during `init` and HashiCorp's checkpoint service; see
 [Installing without Internet access](guides/air-gapped-install.md) to avoid
 both.
 
@@ -125,5 +144,6 @@ both.
 
 ## Resources
 
+- [popsink_deployment](resources/deployment.md) - Register self-hosted deployments on the control plane
 - [popsink_team](resources/team.md) - Manage Popsink teams
 - [popsink_connector](resources/connector.md) - Manage Popsink connectors (source/target)

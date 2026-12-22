@@ -70,15 +70,17 @@ func (p *popsinkProvider) Metadata(ctx context.Context, req provider.MetadataReq
 // Schema defines the provider-level schema for configuration data
 func (p *popsinkProvider) Schema(ctx context.Context, req provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Interact with Popsink API to manage environments, teams and connectors.",
+		Description: "Interact with Popsink API to manage deployments, environments, teams and connectors.",
 		Attributes: map[string]schema.Attribute{
 			attrBaseURL: schema.StringAttribute{
-				Description: "The base URL of the data-plane API, ending in `/api`. May also be provided via POPSINK_BASE_URL environment variable.",
-				Optional:    true,
+				Description: "The base URL of the data-plane API, ending in `/api`. Required for every object but `popsink_deployment` " +
+					"and `popsink_regions`, which live on the control plane. May also be provided via POPSINK_BASE_URL environment variable.",
+				Optional: true,
 			},
 			attrAPIKey: schema.StringAttribute{
 				Description: "An organization API key issued by the control plane. The provider exchanges it for a short-lived " +
-					"data-plane token and renews that token as needed. Conflicts with `token`. " +
+					"data-plane token and renews that token as needed. Managing deployments needs a key created with the " +
+					"organization role `admin`. Conflicts with `token`. " +
 					"May also be provided via POPSINK_API_KEY environment variable.",
 				Optional:  true,
 				Sensitive: true,
@@ -90,14 +92,15 @@ func (p *popsinkProvider) Schema(ctx context.Context, req provider.SchemaRequest
 				Sensitive: true,
 			},
 			attrControlPlaneURL: schema.StringAttribute{
-				Description: "The base URL of the control-plane API. Reserved for control-plane resources; not used yet. " +
+				Description: "The base URL of the control-plane API, for `popsink_deployment` and `popsink_regions`. " +
 					"Defaults to the Popsink SaaS control plane (`" + defaultControlPlaneURL + "`). " +
 					"May also be provided via POPSINK_CONTROL_PLANE_URL environment variable.",
 				Optional: true,
 			},
 			attrInsecure: schema.BoolAttribute{
 				Description: "Skip TLS certificate verification. Prefer `ca_certificate` for a data-plane whose certificate a " +
-					"private CA issued. May also be provided via POPSINK_INSECURE environment variable.",
+					"private CA issued. Never applies to the default `control_plane_url`. " +
+					"May also be provided via POPSINK_INSECURE environment variable.",
 				Optional: true,
 			},
 			attrCACertificate: schema.StringAttribute{
@@ -121,6 +124,13 @@ type providerSettings struct {
 	// rootCAs is the system's trusted roots plus ca_certificate; nil when
 	// ca_certificate is unset, to use the system's roots.
 	rootCAs *x509.CertPool
+}
+
+// controlPlaneInsecure is insecure for a control plane of one's own. The SaaS one
+// has a public certificate, and the key it takes administers the organization:
+// verification stays on for it, whatever the data-plane needs.
+func (s providerSettings) controlPlaneInsecure() bool {
+	return s.insecure && s.controlPlaneURL != defaultControlPlaneURL
 }
 
 // resolveSettings merges the provider block over the environment and checks the
@@ -188,7 +198,8 @@ func resolveSettings(config popsinkProviderModel, getenv func(string) string) (p
 	s.baseURL = strings.TrimRight(s.baseURL, "/")
 	s.controlPlaneURL = strings.TrimRight(s.controlPlaneURL, "/")
 
-	if s.baseURL == "" {
+	// An API key alone reaches the control plane; a token is a data-plane's.
+	if s.baseURL == "" && s.apiKey == "" {
 		diags.AddAttributeError(
 			path.Root(attrBaseURL),
 			"Missing Base URL",
@@ -240,10 +251,15 @@ func (p *popsinkProvider) Configure(ctx context.Context, req provider.ConfigureR
 		opts = append(opts, client.WithRootCAs(settings.rootCAs))
 	}
 
-	var c *client.Client
+	data := &providerData{}
 	if settings.apiKey != "" {
-		var err error
-		c, err = client.NewClientWithAPIKey(ctx, settings.baseURL, settings.apiKey, settings.insecure, opts...)
+		data.controlPlane = client.NewControlPlane(settings.controlPlaneURL, settings.apiKey, settings.controlPlaneInsecure(), opts...)
+	}
+	switch {
+	case settings.baseURL == "":
+		// Control-plane objects only: dataPlaneClient reports any other.
+	case settings.apiKey != "":
+		c, err := client.NewClientWithAPIKey(ctx, settings.baseURL, settings.apiKey, settings.insecure, opts...)
 		if err != nil {
 			resp.Diagnostics.AddAttributeError(
 				path.Root(attrAPIKey),
@@ -252,14 +268,15 @@ func (p *popsinkProvider) Configure(ctx context.Context, req provider.ConfigureR
 			)
 			return
 		}
-	} else {
-		c = client.NewClient(settings.baseURL, settings.token, settings.insecure, opts...)
+		data.dataPlane = c
+	default:
+		data.dataPlane = client.NewClient(settings.baseURL, settings.token, settings.insecure, opts...)
 	}
 
-	// Make the client available to resources, data sources and actions
-	resp.DataSourceData = c
-	resp.ResourceData = c
-	resp.ActionData = c
+	// Make the clients available to resources, data sources and actions
+	resp.DataSourceData = data
+	resp.ResourceData = data
+	resp.ActionData = data
 
 	tflog.Info(ctx, "Configured Popsink client", map[string]any{
 		"base_url":          settings.baseURL,
@@ -271,6 +288,7 @@ func (p *popsinkProvider) Configure(ctx context.Context, req provider.ConfigureR
 // Resources returns the provider's resources
 func (p *popsinkProvider) Resources(ctx context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
+		NewDeploymentResource,
 		NewEnvResource,
 		NewTeamResource,
 		NewTeamMemberResource,
@@ -284,6 +302,7 @@ func (p *popsinkProvider) Resources(ctx context.Context) []func() resource.Resou
 // DataSources returns the provider's data sources
 func (p *popsinkProvider) DataSources(ctx context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
+		NewRegionsDataSource,
 		NewEnvDataSource,
 		NewTeamDataSource,
 		NewConnectorDataSource,

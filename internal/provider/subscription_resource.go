@@ -160,7 +160,7 @@ func (r *subscriptionResource) Schema(ctx context.Context, req resource.SchemaRe
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
-			"status": schema.StringAttribute{
+			attrStatus: schema.StringAttribute{
 				Description: "The current runtime status of the subscription.",
 				Computed:    true,
 			},
@@ -176,20 +176,7 @@ func (r *subscriptionResource) Schema(ctx context.Context, req resource.SchemaRe
 }
 
 func (r *subscriptionResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	if req.ProviderData == nil {
-		return
-	}
-
-	c, ok := req.ProviderData.(*client.Client)
-	if !ok {
-		resp.Diagnostics.AddError(
-			"Unexpected Resource Configure Type",
-			fmt.Sprintf("Expected *client.Client, got: %T.", req.ProviderData),
-		)
-		return
-	}
-
-	r.client = c
+	r.client = dataPlaneClient(req.ProviderData, &resp.Diagnostics)
 }
 
 // ValidateConfig refuses a mapper given both as blocks and as raw JSON, and

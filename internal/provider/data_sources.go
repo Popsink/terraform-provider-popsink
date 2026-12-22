@@ -12,18 +12,7 @@ import (
 
 // configureDataSourceClient extracts the shared API client from provider data.
 func configureDataSourceClient(req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) *client.Client {
-	if req.ProviderData == nil {
-		return nil
-	}
-	c, ok := req.ProviderData.(*client.Client)
-	if !ok {
-		resp.Diagnostics.AddError(
-			"Unexpected Data Source Configure Type",
-			fmt.Sprintf("Expected *client.Client, got: %T.", req.ProviderData),
-		)
-		return nil
-	}
-	return c
+	return dataPlaneClient(req.ProviderData, &resp.Diagnostics)
 }
 
 // nullableStr converts an optional client string into a types.String.

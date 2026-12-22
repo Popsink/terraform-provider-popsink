@@ -63,6 +63,7 @@ resource "popsink_connector" "kafka_source" {
 ## Documentation
 
 - **Resources**: See [docs/resources/](./docs/resources/) for detailed documentation on each resource
+  - [popsink_deployment](./docs/resources/deployment.md) - Self-hosted deployments, on the control plane
   - [popsink_env](./docs/resources/env.md) - Environments (the foundational namespace)
   - [popsink_team](./docs/resources/team.md) - Teams
   - [popsink_team_member](./docs/resources/team_member.md) - Team membership
@@ -72,7 +73,7 @@ resource "popsink_connector" "kafka_source" {
   - [popsink_backfill_run](./docs/resources/backfill_run.md) - Load a table's existing rows, for Terraform before 1.14 and OpenTofu
 - **Actions** (Terraform >= 1.14): [popsink_backfill](./docs/actions/backfill.md) - Load a table's existing rows
 - **Data sources**: See [docs/data-sources/](./docs/data-sources/) for looking up existing resources by name
-  - `popsink_env`, `popsink_team`, `popsink_connector`, `popsink_pipeline`
+  - `popsink_env`, `popsink_team`, `popsink_connector`, `popsink_pipeline`, `popsink_regions`
 
 - **Guides**: [Getting started: a self-hosted data-plane on AKS](./docs/guides/self-hosted-aks.md), with its complete configuration in [examples/self-hosted-aks/](./examples/self-hosted-aks/); [Adopting objects created in the UI](./docs/guides/adopting-existing-objects.md); [Installing without Internet access](./docs/guides/air-gapped-install.md); [Using OpenTofu](./docs/guides/opentofu.md)
 - **Examples**: See [examples/](./examples/) for complete working configurations (environments + teams + connectors + subscriptions)

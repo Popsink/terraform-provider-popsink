@@ -111,6 +111,7 @@ file:
 terraform providers lock -fs-mirror=/opt/terraform/mirror -platform=linux_amd64 -platform=darwin_arm64 popsink/popsink
 ```
 
-The provider itself connects to your data-plane's `base_url` only. For a
+The provider itself connects to your data-plane's `base_url` only, unless you
+use `popsink_deployment` or `popsink_regions`, which need the control plane. For a
 certificate issued by an internal CA, see
 [TLS and proxies](../index.md#tls-and-proxies).

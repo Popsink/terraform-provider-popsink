@@ -125,3 +125,8 @@ variable "adls_client_secret" {
   sensitive   = true
   default     = "default"
 }
+
+variable "popsink_organization_id" {
+  description = "The organization the deployments belong to"
+  type        = string
+}

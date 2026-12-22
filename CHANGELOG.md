@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `popsink_deployment`: register a self-hosted deployment on the control plane
+  and export what its Helm chart needs (`id`, `url`, `deployment_token`).
+  `deletion_protection` is on by default. SaaS deployments are not supported yet.
+- Data source `popsink_regions`: the regions Popsink hosts deployments in.
+- Both need an organization API key created with the organization role `admin`,
+  and a control plane that accepts it.
+
+### Changed
+
+- `base_url` is no longer required with `api_key` when a configuration only
+  manages control-plane objects. Any other object reports it as missing.
+- `control_plane_url` is now used, by `popsink_deployment` and
+  `popsink_regions` only.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

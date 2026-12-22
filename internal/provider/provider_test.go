@@ -221,3 +221,22 @@ func TestResolveSettings_CACertificate(t *testing.T) {
 		}
 	})
 }
+
+func TestResolveSettings_BaseURLIsOptionalWithAnAPIKey(t *testing.T) {
+	if _, diags := resolveSettings(popsinkProviderModel{APIKey: types.StringValue("psk_x")}, envFrom(nil)); diags.HasError() {
+		t.Errorf("api_key alone: diags = %v, want none", diags)
+	}
+	_, diags := resolveSettings(popsinkProviderModel{Token: types.StringValue("t")}, envFrom(nil))
+	if !diags.HasError() || diags.Errors()[0].Summary() != "Missing Base URL" {
+		t.Errorf("token alone: diags = %v, want Missing Base URL", diags)
+	}
+}
+
+func TestControlPlaneInsecure(t *testing.T) {
+	if (providerSettings{insecure: true, controlPlaneURL: defaultControlPlaneURL}).controlPlaneInsecure() {
+		t.Error("insecure must not reach the SaaS control plane")
+	}
+	if !(providerSettings{insecure: true, controlPlaneURL: "https://cp.internal/api"}).controlPlaneInsecure() {
+		t.Error("insecure must apply to another control plane")
+	}
+}

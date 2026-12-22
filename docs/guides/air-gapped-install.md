@@ -7,7 +7,7 @@ description: |-
 
 # Installing without Internet access
 
-From the version after 0.0.2, each
+From version 0.1.0, each
 [release](https://github.com/Popsink/terraform-provider-popsink/releases) has
 two bundles holding the provider for every platform:
 

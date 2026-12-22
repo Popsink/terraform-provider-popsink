@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"testing"
 
@@ -174,5 +175,44 @@ func TestAccConnectorDrift(t *testing.T) {
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		CheckDestroy:             testAccCheckTeamsAndConnectorsDestroyed,
 		Steps:                    steps,
+	})
+}
+
+// TestAccConnectorFailedStartIsNotOrphaned runs Terraform against a stubbed
+// data-plane that refuses to start the connector: the next apply must replace
+// the connector, not create a second one beside it.
+func TestAccConnectorFailedStartIsNotOrphaned(t *testing.T) {
+	f := &fakeConnector{}
+	provider := startFakeDataPlane(t, f)
+	config := func(desiredState string) string {
+		return provider + fmt.Sprintf(`
+resource "popsink_connector" "test" {
+  name           = "c"
+  connector_type = "IBMI_SOURCE"
+  team_id        = "team-1"
+  desired_state  = %q
+  configuration  = { host = "ibmi.invalid" }
+}
+`, desiredState)
+	}
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: config(connectorStateRunning), ExpectError: regexp.MustCompile("Error Setting Connector State")},
+			{
+				Config: config(connectorStateStopped),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(driftResource, plancheck.ResourceActionReplace),
+				}},
+				Check: func(*terraform.State) error {
+					f.mu.Lock()
+					defer f.mu.Unlock()
+					if f.orphans != 0 {
+						return fmt.Errorf("%d connectors left behind on the data-plane", f.orphans)
+					}
+					return nil
+				},
+			},
+		},
 	})
 }

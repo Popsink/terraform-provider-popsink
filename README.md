@@ -21,7 +21,7 @@ terraform {
   required_providers {
     popsink = {
       source  = "popsink/popsink"
-      version = "~> 1.0"
+      version = "~> 0.2"
     }
   }
 }
@@ -76,7 +76,7 @@ resource "popsink_connector" "kafka_source" {
   - [popsink_backfill_run](./docs/resources/backfill_run.md) - Load a table's existing rows, for Terraform before 1.14 and OpenTofu
 - **Actions** (Terraform >= 1.14): [popsink_backfill](./docs/actions/backfill.md) - Load a table's existing rows
 - **Data sources**: See [docs/data-sources/](./docs/data-sources/) for looking up existing resources by name
-  - `popsink_env`, `popsink_team`, `popsink_connector`, `popsink_pipeline`, `popsink_regions`
+  - `popsink_env`, `popsink_team`, `popsink_connector`, `popsink_datamodel`, `popsink_pipeline`, `popsink_environment`, `popsink_regions`
 
 - **Guides**: [Getting started: a self-hosted data-plane on AKS](./docs/guides/self-hosted-aks.md), with its complete configuration in [examples/self-hosted-aks/](./examples/self-hosted-aks/); [Adopting objects created in the UI](./docs/guides/adopting-existing-objects.md); [Installing without Internet access](./docs/guides/air-gapped-install.md); [Using OpenTofu](./docs/guides/opentofu.md)
 - **Examples**: See [examples/](./examples/) for complete working configurations (environments + teams + connectors + subscriptions)

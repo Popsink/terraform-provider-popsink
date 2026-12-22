@@ -81,7 +81,7 @@ func (r *userAccessResource) Schema(_ context.Context, _ resource.SchemaRequest,
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
-			"user_id": schema.StringAttribute{
+			attrUserID: schema.StringAttribute{
 				Description:   "The user's ID, null while waiting.",
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},

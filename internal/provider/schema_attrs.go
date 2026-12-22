@@ -20,4 +20,5 @@ const (
 	attrEmail              = "email"
 	attrEnvironmentID      = "environment_id"
 	attrOrganizationID     = "organization_id"
+	attrUserID             = "user_id"
 )

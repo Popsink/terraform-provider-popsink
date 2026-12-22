@@ -95,7 +95,7 @@ func (r *userResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 					"or `unverifiable`. Null otherwise.",
 				Computed: true,
 			},
-			"user_id": schema.StringAttribute{
+			attrUserID: schema.StringAttribute{
 				Description: "The user's ID, null until they join.",
 				Computed:    true,
 			},

@@ -365,6 +365,13 @@ func (r *connectorResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
+	// Checked again by applyDesiredState, but by then the connector exists.
+	if _, err := resolveStateTimeout(plan.StateTimeout); err != nil {
+		resp.Diagnostics.AddAttributeError(path.Root("state_timeout"), "Invalid state_timeout",
+			fmt.Sprintf("Could not parse state_timeout as a Go duration: %s", err))
+		return
+	}
+
 	if plan.ValidateCredentials.ValueBool() {
 		r.validateCredentials(ctx, &plan, jsonConfig, &resp.Diagnostics)
 		if resp.Diagnostics.HasError() {
@@ -393,11 +400,11 @@ func (r *connectorResource) Create(ctx context.Context, req resource.CreateReque
 		resp.Diagnostics.Append(newConnectorBaseline(connector, sortedKeys(plan.SensitiveConfigurationWO.Elements())).save(ctx, resp.Private)...)
 	}
 
-	if !r.applyDesiredState(ctx, &plan, connector.ID, resp.Diagnostics.AddError, resp.Diagnostics.AddWarning) {
-		return
-	}
-
 	tflog.Info(ctx, "Created connector", map[string]any{"id": connector.ID})
+
+	// On failure the connector exists all the same: keep it in state (tainted)
+	// rather than orphan it.
+	r.applyDesiredState(ctx, &plan, connector.ID, resp.Diagnostics.AddError, resp.Diagnostics.AddWarning)
 	plan.SensitiveConfigurationWO = types.MapNull(types.StringType)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }

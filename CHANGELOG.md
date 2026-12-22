@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-22
+
 ### Added
 
 - `popsink_connector`: `terraform plan` checks a new or changed configuration
@@ -32,16 +34,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the response body, e.g. `API request POST /api/teams/ failed with status 422`.
 - Provider `control_plane_url` (env `POPSINK_CONTROL_PLANE_URL`), reserved for
   control-plane resources; defaults to the SaaS control plane.
-- `popsink_env` resource — manage environments (the foundational namespace).
-- `popsink_subscription` resource — datamodel-to-target subscriptions with
-  `desired_state` (running/paused) lifecycle control.
-- `popsink_team_member` resource — declarative team membership.
-- `popsink_datamodel` resource — adopt an existing (derived) datamodel and
-  manage its `desired_state` (running/stopped) lifecycle.
-- `desired_state` lifecycle control on `popsink_connector` (start/stop with
-  convergence polling and a configurable `state_timeout`).
-- Optional `validate_credentials` on `popsink_connector` — pre-apply credential
-  validation via the data-plane per-type check-credentials endpoints.
 - `configuration` and `sensitive_configuration` on `popsink_connector`: the
   configuration as an HCL object, so the plan shows which field changes, with
   secrets in a sensitive map merged in at the top level. Examples for IBM i,
@@ -54,12 +46,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A configuration the data-plane refuses (HTTP 422) is reported on the
   configuration attribute, naming the refused field, on create, update and
   `validate_credentials`.
-- Data sources `popsink_env`, `popsink_team`, `popsink_connector` and
-  `popsink_pipeline` for looking up existing resources by name.
-- `terraform-registry-manifest.json` and release wiring for Terraform Registry
-  publishing.
-- Acceptance test suite (`TestAcc*`, gated on `TF_ACC=1`) exercising resources
-  and data sources against a real data-plane, with contributor docs.
 - `popsink_datamodel` data source: the datamodel a source connector derived
   for a table or MongoDB collection, by `source_connector_id`, `table` and
   optional `schema`, to give a subscription its `datamodel_id`.
@@ -101,11 +87,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `token` is no longer required. Set exactly one of `api_key` and
   `token`; a configuration with both is refused. `token` is now meant for a
   standalone data-plane with no control plane.
-- `connector_type` now accepts all data-plane connector types (45) instead of 7,
+- `connector_type` now accepts all data-plane connector types (45) instead of 28,
   `MONGO_SOURCE` among them.
-- `json_configuration` on `popsink_connector` is marked sensitive so credentials
-  are redacted from plan output and logs.
-
 - `smt_config` on `popsink_subscription` is now the raw-JSON escape hatch for
   the mapper: a list of mapper columns (`key`, `path`, ...), compared with what
   the data-plane stores. It conflicts with `mapper` blocks.
@@ -130,6 +113,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Changing `desired_state` on an existing `popsink_connector` no longer fails
   with "Provider produced inconsistent result after apply": `status` and
   `items_count` are now unknown in the plan of an update.
+- A `popsink_connector` whose start or stop fails right after its creation is
+  kept in state (tainted) instead of being left behind on the data-plane, and an
+  unreadable `state_timeout` is refused before the connector is created.
 
 ### Removed
 
@@ -142,6 +128,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `json_configuration` on `popsink_connector`: use `configuration` and
   `sensitive_configuration`. It keeps working; exactly one of `configuration`
   and `json_configuration` may be set.
+
+## [0.0.2] - 2026-12-20
+
+### Added
+
+- `popsink_env` resource — manage environments (the foundational namespace).
+- `popsink_subscription` resource — datamodel-to-target subscriptions with
+  `desired_state` (running/paused) lifecycle control.
+- `popsink_team_member` resource — declarative team membership.
+- `popsink_datamodel` resource — adopt an existing (derived) datamodel and
+  manage its `desired_state` (running/stopped) lifecycle.
+- `desired_state` lifecycle control on `popsink_connector` (start/stop with
+  convergence polling and a configurable `state_timeout`).
+- Optional `validate_credentials` on `popsink_connector` — pre-apply credential
+  validation via the data-plane per-type check-credentials endpoints.
+- Data sources `popsink_env`, `popsink_team`, `popsink_connector` and
+  `popsink_pipeline` for looking up existing resources by name.
+- `terraform-registry-manifest.json` and release wiring for Terraform Registry
+  publishing.
+- Acceptance test suite (`TestAcc*`, gated on `TF_ACC=1`) exercising resources
+  and data sources against a real data-plane, with contributor docs.
+
+### Changed
+
+- `connector_type` now accepts all data-plane connector types (28) instead of 7.
+- `json_configuration` on `popsink_connector` is marked sensitive so credentials
+  are redacted from plan output and logs.
 
 ### Security
 

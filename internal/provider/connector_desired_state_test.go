@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/popsink/terraform-provider-popsink/internal/client"
 )
@@ -125,5 +127,56 @@ func TestReconcileConnectorState_Timeout(t *testing.T) {
 	_, err := r.reconcileConnectorState(context.Background(), "c1", connectorStateStopped, 20*time.Millisecond)
 	if err == nil {
 		t.Fatal("expected timeout error, got nil")
+	}
+}
+
+// TestConnectorCreateKeepsStateWhenStartFails: the connector exists once the
+// create call answered, so a failed start must leave it in the state.
+func TestConnectorCreateKeepsStateWhenStartFails(t *testing.T) {
+	// fakeConnector refuses /start with a 404.
+	server := httptest.NewServer(&fakeConnector{})
+	defer server.Close()
+	plan := withAttribute(t, connectorPlan(t, "IBMI_SOURCE", ibmiConfiguration(), nil),
+		"desired_state", types.StringValue(connectorStateRunning))
+	config := withAttribute(t, plan, attrSensitiveConfigurationWO, stringMap(map[string]string{"password": "wo-s3cret"}))
+
+	resp := resource.CreateResponse{State: tfsdk.State{Schema: plan.Schema}}
+	newConnectorResourceWithServer(server.URL).Create(context.Background(),
+		resource.CreateRequest{Plan: plan, Config: tfsdk.Config(config)}, &resp)
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("expected the failed start to be reported")
+	}
+	if resp.State.Raw.IsNull() {
+		t.Fatal("the created connector is not in the state")
+	}
+	state := stateModel(t, resp.State)
+	if state.ID.ValueString() != "c1" || state.Status.ValueString() != "paused" {
+		t.Errorf("unexpected state: id %v, status %v", state.ID, state.Status)
+	}
+	if !state.SensitiveConfigurationWO.IsNull() {
+		t.Error("the write-only map reached the state")
+	}
+	if !resp.State.Raw.IsFullyKnown() {
+		t.Error("the state holds unknown values")
+	}
+}
+
+// TestConnectorCreateChecksStateTimeoutFirst: an unreadable state_timeout is
+// refused before anything is created.
+func TestConnectorCreateChecksStateTimeoutFirst(t *testing.T) {
+	f := &fakeConnector{}
+	server := httptest.NewServer(f)
+	defer server.Close()
+	plan := withAttribute(t, connectorPlan(t, "IBMI_SOURCE", ibmiConfiguration(), nil),
+		"state_timeout", types.StringValue("nonsense"))
+
+	resp := resource.CreateResponse{State: tfsdk.State{Schema: plan.Schema}}
+	newConnectorResourceWithServer(server.URL).Create(context.Background(),
+		resource.CreateRequest{Plan: plan, Config: tfsdk.Config(plan)}, &resp)
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("expected state_timeout to be refused")
+	}
+	if f.exists {
+		t.Error("a connector was created with an invalid state_timeout")
 	}
 }

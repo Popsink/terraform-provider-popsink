@@ -25,6 +25,7 @@ type fakeConnector struct {
 	stored  map[string]any
 	exists  bool
 	patches int
+	orphans int // connectors created while the previous one still existed
 	noHash  bool
 	kind    string // connector type; IBMI_SOURCE when empty
 }
@@ -39,6 +40,9 @@ func (f *fakeConnector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method + " " + r.URL.Path {
 	case "POST /connectors/":
+		if f.exists {
+			f.orphans++
+		}
 		f.exists = true
 		f.stored = f.normalize(body.JsonConfiguration)
 	case "PATCH /connectors/c1":

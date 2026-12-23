@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
 ### Added
 
 - `popsink_deployment`: register a self-hosted deployment on the control plane
@@ -30,6 +32,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   manages control-plane objects. Any other object reports it as missing.
 - `control_plane_url` is now used, by the objects that live on the control
   plane only.
+
+### Fixed
+
+- The README and the examples asked for version `~> 1.0`, which does not exist:
+  `terraform init` failed on a copy of them.
 
 ## [0.1.0] - 2026-12-22
 

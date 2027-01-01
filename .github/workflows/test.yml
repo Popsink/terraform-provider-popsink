@@ -49,7 +49,7 @@ jobs:
           cache: true
 
       - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           # Pinned so a new linter release cannot break CI unannounced; bump on purpose.
           version: v2.16.0
